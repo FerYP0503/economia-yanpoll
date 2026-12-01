@@ -10,12 +10,21 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(BankNotifPlugin.class);
         super.onCreate(savedInstanceState);
         handleShare(getIntent());
+        handleAction(getIntent());
     }
 
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         handleShare(intent);
+        handleAction(intent);
+    }
+
+    /** Botones del widget: la app web lo lee con getLaunchAction(). */
+    private void handleAction(Intent intent) {
+        if (intent == null) return;
+        String a = intent.getStringExtra("finAction");
+        if (a != null && !a.equals("open")) getSharedPreferences("launch", MODE_PRIVATE).edit().putString("action", a).apply();
     }
 
     /** Texto compartido desde Yape, el banco o un SMS: se deja en cola para que la app lo lea. */

@@ -13,6 +13,26 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.ActivityCallback;
+import androidx.activity.result.ActivityResult;
+import android.app.Activity;
+import android.content.ContentResolver;
+import android.content.ContentValues;
+import android.database.Cursor;
+import android.os.Build;
+import android.os.Environment;
+import android.provider.MediaStore;
+import android.speech.RecognizerIntent;
+import androidx.biometric.BiometricManager;
+import androidx.biometric.BiometricPrompt;
+import androidx.core.content.ContextCompat;
+import androidx.fragment.app.FragmentActivity;
+import com.google.mlkit.vision.common.InputImage;
+import com.google.mlkit.vision.text.Text;
+import com.google.mlkit.vision.text.TextRecognition;
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
+import java.io.OutputStream;
+import java.util.ArrayList;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
@@ -164,6 +184,172 @@ public class BankNotifPlugin extends Plugin {
             chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
             getContext().startActivity(chooser);
             call.resolve();
+        } catch (Exception e) { call.reject(e.getMessage()); }
+    }
+
+    /* ---------- respaldo automático en Descargas/FinanzasYanPoll ---------- */
+    @PluginMethod
+    public void autoBackup(PluginCall call) {
+        String name = call.getString("name", "finanzas-respaldo.json");
+        String text = call.getString("text", "");
+        try {
+            byte[] data = text.getBytes(StandardCharsets.UTF_8);
+            String path;
+            if (Build.VERSION.SDK_INT >= 29) {
+                ContentResolver cr = getContext().getContentResolver();
+                Uri coll = MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+                String rel = Environment.DIRECTORY_DOWNLOADS + "/FinanzasYanPoll/";
+                Uri target = null;
+                try (Cursor c = cr.query(coll, new String[]{MediaStore.MediaColumns._ID}, MediaStore.MediaColumns.RELATIVE_PATH + "=? AND " + MediaStore.MediaColumns.DISPLAY_NAME + "=?", new String[]{rel, name}, null)) {
+                    if (c != null && c.moveToFirst()) target = android.content.ContentUris.withAppendedId(coll, c.getLong(0));
+                }
+                if (target == null) {
+                    ContentValues v = new ContentValues();
+                    v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+                    v.put(MediaStore.MediaColumns.MIME_TYPE, "application/json");
+                    v.put(MediaStore.MediaColumns.RELATIVE_PATH, rel);
+                    target = cr.insert(coll, v);
+                }
+                try (OutputStream os = cr.openOutputStream(target, "wt")) { os.write(data); }
+                path = rel + name;
+            } else {
+                File dir = new File(getContext().getExternalFilesDir(null), "respaldos");
+                dir.mkdirs();
+                File f = new File(dir, name);
+                try (FileOutputStream os = new FileOutputStream(f)) { os.write(data); }
+                path = f.getAbsolutePath();
+            }
+            JSObject ret = new JSObject();
+            ret.put("path", path);
+            call.resolve(ret);
+        } catch (Exception e) { call.reject(e.getMessage()); }
+    }
+
+    /* ---------- widget ---------- */
+    @PluginMethod
+    public void setWidget(PluginCall call) {
+        getContext().getSharedPreferences(FinanzasWidget.PREFS, Context.MODE_PRIVATE).edit()
+            .putString("da", call.getString("da", ""))
+            .putString("left", call.getString("left", ""))
+            .putInt("pct", call.getInt("pct", 0))
+            .putString("gustos", call.getString("gustos", ""))
+            .putString("next", call.getString("next", ""))
+            .putBoolean("priv", Boolean.TRUE.equals(call.getBoolean("priv", false)))
+            .apply();
+        try { FinanzasWidget.refresh(getContext()); } catch (Exception ignored) { }
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void getLaunchAction(PluginCall call) {
+        SharedPreferences sp = getContext().getSharedPreferences("launch", Context.MODE_PRIVATE);
+        String a = sp.getString("action", null);
+        sp.edit().remove("action").apply();
+        JSObject ret = new JSObject();
+        ret.put("action", a);
+        call.resolve(ret);
+    }
+
+    /* ---------- recordatorios ---------- */
+    @PluginMethod
+    public void scheduleReminders(PluginCall call) {
+        try {
+            JSArray items = call.getArray("items", new JSArray());
+            ReminderReceiver.schedule(getContext(), items);
+            call.resolve();
+        } catch (Exception e) { call.reject(e.getMessage()); }
+    }
+
+    /* ---------- huella ---------- */
+    @PluginMethod
+    public void authenticate(PluginCall call) {
+        final FragmentActivity act = getActivity();
+        if (act == null) { call.reject("Sin pantalla"); return; }
+        final int auth = Build.VERSION.SDK_INT >= 30
+            ? BiometricManager.Authenticators.BIOMETRIC_WEAK | BiometricManager.Authenticators.DEVICE_CREDENTIAL
+            : BiometricManager.Authenticators.BIOMETRIC_WEAK;
+        int can = BiometricManager.from(getContext()).canAuthenticate(auth);
+        if (can != BiometricManager.BIOMETRIC_SUCCESS) { call.reject("No hay huella ni PIN configurado (none_enrolled)"); return; }
+        act.runOnUiThread(() -> {
+            try {
+                BiometricPrompt bp = new BiometricPrompt(act, ContextCompat.getMainExecutor(getContext()), new BiometricPrompt.AuthenticationCallback() {
+                    @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult r) { call.resolve(); }
+                    @Override public void onAuthenticationError(int code, CharSequence msg) { call.reject(String.valueOf(msg)); }
+                });
+                BiometricPrompt.PromptInfo.Builder b = new BiometricPrompt.PromptInfo.Builder()
+                    .setTitle(call.getString("title", "Desbloquear"))
+                    .setSubtitle("Finanzas Yan Poll")
+                    .setAllowedAuthenticators(auth);
+                if (Build.VERSION.SDK_INT < 30) b.setNegativeButtonText("Cancelar");
+                bp.authenticate(b.build());
+            } catch (Exception e) { call.reject(e.getMessage()); }
+        });
+    }
+
+    /* ---------- voz ---------- */
+    @PluginMethod
+    public void listen(PluginCall call) {
+        Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-PE");
+        i.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true);
+        i.putExtra(RecognizerIntent.EXTRA_PROMPT, call.getString("prompt", "Di tu gasto"));
+        try { startActivityForResult(call, i, "onListen"); }
+        catch (Exception e) { call.reject("Tu celular no tiene dictado por voz instalado"); }
+    }
+
+    @ActivityCallback
+    private void onListen(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null) { call.reject("cancelado"); return; }
+        ArrayList<String> r = result.getData().getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+        JSObject ret = new JSObject();
+        ret.put("text", r != null && !r.isEmpty() ? r.get(0) : "");
+        call.resolve(ret);
+    }
+
+    /* ---------- foto del voucher + lectura de texto sin internet ---------- */
+    private Uri photoUri;
+
+    @PluginMethod
+    public void scanImage(PluginCall call) {
+        try {
+            Intent i;
+            if ("camera".equals(call.getString("source", "camera"))) {
+                File dir = new File(getContext().getCacheDir(), "scan");
+                dir.mkdirs();
+                File f = new File(dir, "voucher.jpg");
+                photoUri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", f);
+                i = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+                i.putExtra(MediaStore.EXTRA_OUTPUT, photoUri);
+                i.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } else {
+                photoUri = null;
+                i = new Intent(Intent.ACTION_GET_CONTENT);
+                i.setType("image/*");
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+            }
+            startActivityForResult(call, i, "onScan");
+        } catch (Exception e) { call.reject("No pude abrir la cámara: " + e.getMessage()); }
+    }
+
+    @ActivityCallback
+    private void onScan(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        if (result.getResultCode() != Activity.RESULT_OK) { call.reject("cancelado"); return; }
+        Uri uri = photoUri != null ? photoUri : (result.getData() != null ? result.getData().getData() : null);
+        if (uri == null) { call.reject("cancelado"); return; }
+        try {
+            InputImage img = InputImage.fromFilePath(getContext(), uri);
+            TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS).process(img)
+                .addOnSuccessListener(t -> {
+                    StringBuilder sb = new StringBuilder();
+                    for (Text.TextBlock b : t.getTextBlocks()) for (Text.Line l : b.getLines()) sb.append(l.getText()).append('\n');
+                    JSObject ret = new JSObject();
+                    ret.put("text", sb.toString());
+                    call.resolve(ret);
+                })
+                .addOnFailureListener(e -> call.reject(e.getMessage()));
         } catch (Exception e) { call.reject(e.getMessage()); }
     }
 }
