@@ -231,12 +231,13 @@ public class BankNotifPlugin extends Plugin {
     @PluginMethod
     public void setWidget(PluginCall call) {
         getContext().getSharedPreferences(FinanzasWidget.PREFS, Context.MODE_PRIVATE).edit()
-            .putString("da", call.getString("da", ""))
-            .putString("left", call.getString("left", ""))
+            .putString("mainL", call.getString("mainL", "LÍQUIDO"))
+            .putString("mainV", call.getString("mainV", ""))
+            .putString("rows", call.getString("rows", "[]"))
+            .putBoolean("bar", Boolean.TRUE.equals(call.getBoolean("bar", false)))
             .putInt("pct", call.getInt("pct", 0))
-            .putString("gustos", call.getString("gustos", ""))
-            .putString("next", call.getString("next", ""))
-            .putBoolean("priv", Boolean.TRUE.equals(call.getBoolean("priv", false)))
+            .putInt("level", call.getInt("level", 0))
+            .putBoolean("buttons", !Boolean.FALSE.equals(call.getBoolean("buttons", true)))
             .apply();
         try { FinanzasWidget.refresh(getContext()); } catch (Exception ignored) { }
         call.resolve();

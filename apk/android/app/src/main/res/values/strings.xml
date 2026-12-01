@@ -5,4 +5,5 @@
     <string name="package_name">pe.yanpoll.finanzas</string>
     <string name="custom_url_scheme">pe.yanpoll.finanzas</string>
     <string name="widget_desc">Tu saldo, el presupuesto del mes y registro rápido</string>
+    <string name="widget_small_desc">Tu dinero líquido y lo disponible hoy</string>
 </resources>

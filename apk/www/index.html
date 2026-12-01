@@ -183,6 +183,13 @@ body.priv :is(.num,.big,.kpi .v,.amt):active{filter:none}
 .badge{background:var(--surface2);border-radius:12px;padding:10px 6px;text-align:center;opacity:.45;filter:grayscale(1)}
 .badge.on{opacity:1;filter:none;background:var(--accent-soft)}
 .badge .bi{font-size:24px;line-height:1.2}
+.wprev{background:#0E7C66;color:#fff;border-radius:20px;padding:12px 14px;max-width:340px}
+.wprev .wl{font-size:11px;font-weight:700;opacity:.8;letter-spacing:.04em}
+.wprev .weye{font-size:14px;opacity:.85}
+.wprev .wv{font-size:26px;font-weight:800;line-height:1.2}
+.wprev .wbar{height:6px;border-radius:3px;background:rgba(255,255,255,.25);margin-top:6px;overflow:hidden}.wprev .wbar i{display:block;height:100%}
+.wprev .wr{display:flex;justify-content:space-between;gap:8px;font-size:13px;margin-top:4px}.wprev .wr span:first-child{opacity:.85}
+.wprev .wb{display:flex;gap:6px;margin-top:10px}.wprev .wb span{flex:1;text-align:center;background:rgba(255,255,255,.2);border-radius:12px;padding:8px 0;font-weight:700;font-size:13px}
 </style>
 <style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:0}</style></head><body><div class="app"><main id="view"><p style="padding:24px">Cargando…</p></main></div><nav class="nav" aria-label="Secciones"><div class="in">
 <button data-tab="inicio" data-go="inicio"><span style="display:contents" data-ic="home"></span><span>Inicio</span></button>
@@ -1194,9 +1201,9 @@ function waterfall(steps){
 
 /* ================== app shell ================== */
 const UI={atab:'noplan',bm:null,movF:{q:'',m:'',k:'all',page:1},year:null,showAllCats:false};
-const ROUTES={inicio:'Inicio',gustitos:'Gustitos',movimientos:'Movimientos',noplan:'Plan vs Real',presupuesto:'Presupuesto',proyeccion:'Proyección',tendencias:'Tendencias',mas:'Más',cuentas:'Cuentas',prestamos:'Préstamos',metas:'Metas de ahorro',simulador:'¿Puedo comprarlo?',respaldo:'Respaldo e importación',ajustes:'Ajustes',categorias:'Categorías',instalar:'Instalar en el celular',inversiones:'Inversiones',fijos:'Pagos fijos',deudas:'Deudas y tarjetas',retos:'Retos y logros',captura:'Registro automático'};
+const ROUTES={inicio:'Inicio',gustitos:'Gustitos',movimientos:'Movimientos',noplan:'Plan vs Real',presupuesto:'Presupuesto',proyeccion:'Proyección',tendencias:'Tendencias',mas:'Más',cuentas:'Cuentas',prestamos:'Préstamos',metas:'Metas de ahorro',simulador:'¿Puedo comprarlo?',respaldo:'Respaldo e importación',ajustes:'Ajustes',categorias:'Categorías',instalar:'Instalar en el celular',inversiones:'Inversiones',fijos:'Pagos fijos',deudas:'Deudas y tarjetas',widget:'Widget',retos:'Retos y logros',captura:'Registro automático'};
 const ANAL=['gustitos','noplan','presupuesto','proyeccion','tendencias'];
-const SUBMAS=['fijos','deudas','retos','inversiones','captura','cuentas','prestamos','metas','simulador','respaldo','ajustes','categorias','instalar'];
+const SUBMAS=['widget','fijos','deudas','retos','inversiones','captura','cuentas','prestamos','metas','simulador','respaldo','ajustes','categorias','instalar'];
 function route(){const h=(location.hash||'').slice(1);return ROUTES[h]?h:'inicio'}
 function go(r){if(skipPop){setTimeout(()=>go(r),60);return}if(location.hash.slice(1)===r)render();else location.hash=r;window.scrollTo(0,0)}
 function $(s,el=document){return el.querySelector(s)}
@@ -1215,7 +1222,7 @@ function render(){
   let body='';
   try{
     if(isA)body=`<div class="seg" role="tablist" style="margin-bottom:12px">${ANAL.map(a=>`<button role="tab" class="${a===r?'on':''}" data-go="${a}">${ROUTES[a]}</button>`).join('')}</div>`;
-    body+=({deudas:vDeudas,retos:vRetos,fijos:vFijos,gustitos:vGustos,inversiones:vInvest,captura:vCapture,inicio:vInicio,movimientos:vMovs,noplan:vNoPlan,presupuesto:vBudget,proyeccion:vProj,tendencias:vTrends,mas:vMas,cuentas:vAccounts,prestamos:vLoans,metas:vGoals,simulador:vSim,respaldo:vBackup,ajustes:vSettings,categorias:vCats,instalar:vInstall})[r]();
+    body+=({widget:vWidget,deudas:vDeudas,retos:vRetos,fijos:vFijos,gustitos:vGustos,inversiones:vInvest,captura:vCapture,inicio:vInicio,movimientos:vMovs,noplan:vNoPlan,presupuesto:vBudget,proyeccion:vProj,tendencias:vTrends,mas:vMas,cuentas:vAccounts,prestamos:vLoans,metas:vGoals,simulador:vSim,respaldo:vBackup,ajustes:vSettings,categorias:vCats,instalar:vInstall})[r]();
   }catch(e){console.error(e);body+=`<div class="card"><b>Algo falló al mostrar esta sección.</b><p class="note">${esc(e.message)}</p></div>`}
   v.innerHTML=head+body;
   const after=AFTER[r];if(after)after();
@@ -1413,7 +1420,7 @@ function vTrends(){
 
 /* ================== MÁS ================== */
 function vMas(){
-  const items=[['captura',I.bolt,'Registro automático','Captura pagos de Yape, BCP, BBVA y SMS'],['fijos',I.cal||I.flag,'Pagos fijos','Luz, celular, tarjeta: te aviso antes de que venzan'],['deudas',I.wallet,'Deudas y tarjetas','Fecha de corte, pago mínimo e intereses'],['retos',I.spark,'Retos y logros','Rachas y desafíos de Solcito'],['inversiones',I.chart,'Inversiones','Acciones, Ágora: cuánto ganas y rentabilidad'],['cuentas',I.wallet,'Cuentas','Saldos de BCP, BBVA, efectivo, dólares…'],['prestamos',I.hand,'Préstamos','Quién te debe y cuánto'],['metas',I.flag,'Metas de ahorro','Meta anual, colchón y metas propias'],['simulador',I.calc,'¿Puedo comprarlo?','Simula una compra grande antes de hacerla'],['categorias',I.tag,'Categorías','Agrupa tus categorías para el presupuesto'],['respaldo',I.save,'Respaldo e importación','Exporta, restaura o importa tu Excel'],['ajustes',I.gear,'Ajustes','Meta, tipo de cambio, tema'],['instalar',I.phone,'Instalar en el celular','Úsala sin internet']];
+  const items=[['captura',I.bolt,'Registro automático','Captura pagos de Yape, BCP, BBVA y SMS'],['fijos',I.cal||I.flag,'Pagos fijos','Luz, celular, tarjeta: te aviso antes de que venzan'],['deudas',I.wallet,'Deudas y tarjetas','Fecha de corte, pago mínimo e intereses'],['retos',I.spark,'Retos y logros','Rachas y desafíos de Solcito'],...(NATIVE()?[['widget',I.home,'Widget','Elige qué ver en tu pantalla de inicio']]:[]),['inversiones',I.chart,'Inversiones','Acciones, Ágora: cuánto ganas y rentabilidad'],['cuentas',I.wallet,'Cuentas','Saldos de BCP, BBVA, efectivo, dólares…'],['prestamos',I.hand,'Préstamos','Quién te debe y cuánto'],['metas',I.flag,'Metas de ahorro','Meta anual, colchón y metas propias'],['simulador',I.calc,'¿Puedo comprarlo?','Simula una compra grande antes de hacerla'],['categorias',I.tag,'Categorías','Agrupa tus categorías para el presupuesto'],['respaldo',I.save,'Respaldo e importación','Exporta, restaura o importa tu Excel'],['ajustes',I.gear,'Ajustes','Meta, tipo de cambio, tema'],['instalar',I.phone,'Instalar en el celular','Úsala sin internet']];
   return `<div class="card menu"><div class="list"><div class="li" data-act="summary"><div class="ic">${I.spark}</div><div class="tx"><div class="t1">Resumen del mes</div><div class="t2">Solcito te cuenta cómo te fue el mes pasado</div></div></div><div class="li" data-act="report"><div class="ic">${I.save}</div><div class="tx"><div class="t1">Reporte PDF</div><div class="t2">Mensual o anual, para guardar o compartir</div></div></div>${items.map(([r,ic,t,s])=>`<div class="li" data-go="${r}"><div class="ic">${ic}</div><div class="tx"><div class="t1">${t}</div><div class="t2">${s}</div></div></div>`).join('')}</div></div>
   <p class="note" style="margin-top:12px">Todo se guarda en este teléfono. La IA (categorías, comentarios, alertas y proyecciones) funciona sin internet. ${AI.acc?'Precisión de la IA al categorizar: '+Math.round(AI.acc.top1*100)+'% a la primera, '+Math.round(AI.acc.top3*100)+'% entre sus 3 sugerencias.':''}</p>`;
 }
@@ -1504,7 +1511,7 @@ function vSettings(){
    ${NATIVE()?`<label class="row"><input type="checkbox" id="lockOn" ${S.settings.lock?'checked':''}> <span>Pedir huella (o PIN del celular) al abrir la app</span></label>
    <label class="row"><input type="checkbox" id="abOn" ${S.settings.autoBackup===false?'':'checked'}> <span>Respaldo automático diario en Descargas/FinanzasYanPoll</span></label>
    <p class="note">Último respaldo automático: ${S.settings.lastAuto?new Date(S.settings.lastAuto).toLocaleString('es-PE'):'aún no'}. <button class="btn sec sm" data-act="backupnow">Guardar ahora</button></p>
-   <p class="note">Widget: mantén presionada la pantalla de inicio → Widgets → Finanzas Yan Poll.</p>`:''}
+   <p class="note">Widget: <button class="btn sec sm" data-go="widget">Personalizar widget</button></p>`:''}
    <label class="row"><input type="checkbox" id="privOn" ${S.settings.privacy?'checked':''}> <span>Modo privado: ocultar montos (tócalos para verlos)</span></label>
    <label class="field"><span>Tema</span><select class="inp" id="theme"><option value="auto" ${S.settings.theme==='auto'?'selected':''}>Automático</option><option value="light" ${S.settings.theme==='light'?'selected':''}>Claro</option><option value="dark" ${S.settings.theme==='dark'?'selected':''}>Oscuro</option></select></label>
   </div></section>
@@ -2291,13 +2298,6 @@ async function autoBackup(force){const P=nativePlugin();if(!P||S.settings.autoBa
   try{const r=await P.autoBackup({name:'finanzas-respaldo.json',text:backupText()});S.settings.lastAuto=new Date().toISOString();S.settings.lastAutoPath=r&&r.path||'';persist();if(force)toast('Respaldo guardado en '+(r.path||'Descargas'))}catch(e){console.warn(e);if(force)toast('No se pudo guardar: '+e.message)}}
 function scheduleAutoBackup(){clearTimeout(abTimer);abTimer=setTimeout(()=>autoBackup(false),4000)}
 
-/* ================== WIDGET ================== */
-let wTimer=null;
-function syncWidget(){const P=nativePlugin();if(!P)return;clearTimeout(wTimer);wTimer=setTimeout(()=>{try{
-  const c=calc();const now=new Date();const y=now.getFullYear(),m=now.getMonth()+1;const a=agg(y,m),b=budgetFor(y,m);const left=b.exp-a.outH;const dl=daysInMonth(y,m)-now.getDate()+1;
-  const G=gustosInfo();const nx=fijosStatus().find(f=>!f.paid);
-  P.setWidget({da:money0(c.da),left:b.exp?(left>=0?'Te quedan '+money0(left)+' · '+money0(left/dl)+'/día':'Te pasaste '+money0(-left)):'Sin presupuesto este mes',pct:b.exp?Math.round(Math.min(1,a.outH/b.exp)*100):0,over:left<0,
-    gustos:'Gustitos '+money0(G.fondo),next:nx?nx.name+' '+(nx.late?'vencido':nx.days===0?'hoy':nx.days===1?'mañana':'en '+nx.days+' d'):'',priv:!!S.settings.privacy}).catch(()=>{})}catch(e){console.warn(e)}},1500)}
 
 /* ================== BLOQUEO CON HUELLA ================== */
 let lockHiddenAt=0,locking=false;
@@ -2309,7 +2309,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){lockHidden
 
 /* ================== acciones desde el widget / atajos ================== */
 async function launchAction(){const P=nativePlugin();if(!P)return;try{const r=await P.getLaunchAction();const a=r&&r.action;if(!a)return;
-  if(a==='add')openTx(null);else if(a==='voice')voiceAdd();else if(a==='scan')openQuickAdd();else if(a==='fijos')go('fijos')}catch(e){}}
+  if(a==='add')openTx(null);else if(a==='income')openTx(null,{t:'i'});else if(a==='voice')voiceAdd();else if(a==='scan')openQuickAdd();else if(a==='fijos')go('fijos')}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(launchAction,300)});
 let rTimer=null;
 function afterCommit(){scheduleAutoBackup();syncWidget();clearTimeout(rTimer);rTimer=setTimeout(()=>{try{checkRetos()}catch(e){console.warn(e)}},1500)}
@@ -2491,6 +2491,61 @@ function openReport(){const [[py,pm]]=prevMonths(1);const now=new Date();
    $('#rpgo',s).onclick=async()=>{const kind=$('#rpk',s).value;let y,m;if(kind==='year'){y=parseInt($('#rpy',s).value)||now.getFullYear();m=12}else{[y,m]=($('#rpm',s).value||py+'-'+pad(pm)).split('-').map(Number)}
      try{const doc=buildReport(kind,y,m);const name=(kind==='year'?'reporte-'+y:'reporte-'+y+'-'+pad(m))+'.pdf';
        const P=nativePlugin();if(P){const b64=doc.output('datauristring').split(',')[1];await P.shareFile({name,base64:b64,mime:'application/pdf'})}else doc.save(name);closeSheet();toast('Reporte listo')}catch(e){console.error(e);toast('No se pudo crear el PDF: '+e.message)}}})}
+
+'use strict';
+/* ================== WIDGET PERSONALIZABLE ================== */
+const WITEMS={
+ liquido:{name:'Dinero líquido',desc:'Efectivo y cuentas disponibles, sin inversiones ni tu fondo de emergencia'},
+ hoy:{name:'Disponible hoy',desc:'Lo que puedes gastar por día sin pasarte del presupuesto'},
+ presupuesto:{name:'Barra del presupuesto',desc:'Verde, ámbar o rojo según cuánto llevas gastado'},
+ pago:{name:'Próximo pago',desc:'Pago fijo o de tarjeta más cercano y cuántos días faltan'},
+ gustos:{name:'Gustitos disponibles',desc:'Lo que queda en tu fondo de gustitos'},
+ inbox:{name:'Pendientes por confirmar',desc:'Pagos detectados en tus notificaciones'},
+ total:{name:'Dinero total',desc:'Todo tu dinero, con ahorro, inversiones y lo que te deben'},
+ emerg:{name:'Fondo de emergencia',desc:'Meses de gasto que tienes cubiertos'}};
+function wcfg(){const def={order:['liquido','hoy','presupuesto','pago','gustos','inbox','total','emerg'],on:{liquido:1,hoy:1,presupuesto:1,pago:1,gustos:1,inbox:1},buttons:true};
+  const w=S.settings.widget=S.settings.widget||def;for(const k of Object.keys(WITEMS))if(!w.order.includes(k))w.order.push(k);return w}
+function liquidNow(){const c=calc();const em=new Set(typeof ecfg==='function'?ecfg().accs:[]);let v=0;
+  for(const a of S.accounts){if(a.exclude||a.type!=='liquido'||em.has(a.name))continue;v+=(c.bal[a.name]||0)*fxOf(a)}return v}
+function nextPayment(){const L=[];
+  if(typeof fijosStatus==='function')for(const f of fijosStatus())if(!f.paid)L.push({name:f.name,amt:f.amt,days:f.late?-1:f.days});
+  if(typeof deudas==='function')for(const d of deudas()){if(!d.pago)continue;const B=debtBal(d);if(B<=0)continue;const dt=nextDay(d.pago);L.push({name:d.name,amt:d.kind==='tarjeta'?B:d.cuota,days:Math.round((dt-new Date(new Date().toDateString()))/864e5)})}
+  return L.sort((a,b)=>a.days-b.days)[0]||null}
+function widgetData(){const c=calc();const now=new Date();const y=now.getFullYear(),m=now.getMonth()+1;const a=agg(y,m),b=budgetFor(y,m);const left=b.exp-a.outH;const dl=daysInMonth(y,m)-now.getDate()+1;
+  const pct=b.exp?a.outH/b.exp:0;const level=!b.exp?0:pct>=1?2:pct>=(S.settings.alertPct||85)/100||a.outH>b.exp*(now.getDate()/daysInMonth(y,m))*1.15?1:0;
+  const V={
+   liquido:()=>({l:'Líquido',v:money0(liquidNow())}),
+   hoy:()=>({l:'Disponible hoy',v:b.exp?(left>0?money0(left/dl):'S/ 0'):'—',c:b.exp&&left<=0?2:0}),
+   presupuesto:()=>({l:'Presupuesto',v:b.exp?money0(a.outH)+' de '+money0(b.exp):'sin presupuesto',c:level,bar:true}),
+   pago:()=>{const p=nextPayment();return p?{l:p.name,v:money0(p.amt)+' · '+(p.days<0?'vencido':p.days===0?'hoy':p.days===1?'mañana':'en '+p.days+' d'),c:p.days<=1?2:0}:{l:'Próximo pago',v:'ninguno'}},
+   gustos:()=>{const G=gustosInfo();return{l:'Gustitos',v:money0(G.fondo),c:G.fondo<0?2:0}},
+   inbox:()=>{const n=(S.inbox||[]).length;return{l:'Por confirmar',v:n?n+' pago'+(n>1?'s':''):'nada',c:n?1:0}},
+   total:()=>({l:'Dinero total',v:money0(c.da)}),
+   emerg:()=>{const E=emergInfo();return{l:'Emergencia',v:E.covered.toFixed(1)+' meses',c:E.covered<3?1:0}}};
+  const w=wcfg();const items=w.order.filter(k=>w.on[k]&&V[k]).map(k=>({k,...V[k]()}));
+  const main=items.find(i=>!i.bar)||{l:'Líquido',v:money0(liquidNow())};const rest=items.filter(i=>i!==main);
+  const barItem=rest.find(i=>i.bar);
+  return{mainL:main.l.toUpperCase(),mainV:main.v,second:rest.find(i=>!i.bar)||null,rows:rest.filter(i=>!i.bar).slice(0,4),bar:!!barItem,barText:barItem?barItem.v:'',pct:Math.round(Math.min(1,pct)*100),level,buttons:w.buttons!==false}}
+let wTimer=null;
+function syncWidget(){const P=nativePlugin();if(!P)return;clearTimeout(wTimer);wTimer=setTimeout(()=>{try{const D=widgetData();
+  P.setWidget({mainL:D.mainL,mainV:D.mainV,rows:JSON.stringify(D.rows.map(r=>({l:r.l,v:r.v,c:r.c||0}))),bar:D.bar,barText:D.barText,pct:D.pct,level:D.level,buttons:D.buttons}).catch(()=>{})}catch(e){console.warn(e)}},800)}
+const LVC=['var(--good)','var(--warn)','var(--bad)'];
+function widgetPreview(){const D=widgetData();
+  return `<div class="wprev"><div class="row" style="flex-wrap:nowrap"><span class="wl">${esc(D.mainL)}</span><span class="sp"></span><span class="weye">👁</span></div><div class="wv">${esc(D.mainV)}</div>
+   ${D.bar?`<div class="wbar"><i style="width:${D.pct}%;background:${['#4CC27E','#E3B04B','#F0725F'][D.level]}"></i></div><div class="wr"><span>Presupuesto</span><span>${esc(D.barText)}</span></div>`:''}
+   ${D.rows.map(r=>`<div class="wr"><span>${esc(r.l)}</span><span style="${r.c===2?'color:#FFB4A8':r.c===1?'color:#FFE08A':''}">${esc(r.v)}</span></div>`).join('')}
+   ${D.buttons?'<div class="wb"><span>− Gasto</span><span>+ Ingreso</span><span>🎤</span></div>':''}</div>
+   <div class="wprev small" style="margin-top:10px;max-width:190px"><div class="row" style="flex-wrap:nowrap"><span class="wl">${esc(D.mainL)}</span><span class="sp"></span><span class="weye">👁</span></div><div class="wv" style="font-size:20px">${esc(D.mainV)}</div>${D.second?`<div class="wr"><span>${esc(D.second.l)}</span><span>${esc(D.second.v)}</span></div>`:''}</div>`}
+function vWidget(){const w=wcfg();
+  return `<div class="stack"><section class="card"><h2>Vista previa</h2><div id="wpv">${widgetPreview()}</div><p class="note" style="margin-top:8px">Arriba el grande y abajo el chico. El chico muestra solo los 2 primeros datos. El ojo 👁 del widget oculta los montos con un toque.</p></section>
+   <section class="card"><h2>Qué mostrar y en qué orden</h2><p class="note">El primero que actives es el dato grande.</p><div class="list">${w.order.map((k,i)=>`<div class="li" style="cursor:default"><input type="checkbox" data-won="${k}" ${w.on[k]?'checked':''} aria-label="Mostrar ${esc(WITEMS[k].name)}"><div class="tx"><div class="t1">${esc(WITEMS[k].name)}</div><div class="t2" style="white-space:normal">${esc(WITEMS[k].desc)}</div></div><div style="display:flex;gap:4px"><button class="btn sec sm" data-wup="${k}" ${i===0?'disabled':''} aria-label="Subir">↑</button><button class="btn sec sm" data-wdn="${k}" ${i===w.order.length-1?'disabled':''} aria-label="Bajar">↓</button></div></div>`).join('')}</div>
+   <label class="row" style="margin-top:10px"><input type="checkbox" id="wbtn" ${w.buttons!==false?'checked':''}> <span>Botones rápidos: gasto, ingreso y voz</span></label></section>
+   <section class="card"><h2>Cómo agregarlo</h2><ol class="small" style="padding-left:18px;line-height:1.6;margin:0"><li>Mantén presionado un espacio vacío de tu pantalla de inicio.</li><li>Toca <b>Widgets</b> y busca <b>Finanzas Yan Poll</b>.</li><li>Elige el grande o el chico y arrástralo. Puedes cambiarle el tamaño.</li></ol><p class="note" style="margin-top:6px">Se actualiza cada vez que abres la app o registras algo.</p></section></div>`}
+AFTER.widget=()=>{const w=wcfg();const upd=()=>{commit();const pv=$('#wpv');if(pv)pv.innerHTML=widgetPreview()};
+  document.querySelectorAll('[data-won]').forEach(c=>c.onchange=()=>{w.on[c.dataset.won]=c.checked?1:0;if(!Object.values(w.on).some(Boolean)){w.on.liquido=1}upd()});
+  const mv=(k,d)=>{const i=w.order.indexOf(k),j=i+d;if(j<0||j>=w.order.length)return;[w.order[i],w.order[j]]=[w.order[j],w.order[i]];commit();render()};
+  document.querySelectorAll('[data-wup]').forEach(b=>b.onclick=()=>mv(b.dataset.wup,-1));document.querySelectorAll('[data-wdn]').forEach(b=>b.onclick=()=>mv(b.dataset.wdn,1));
+  $('#wbtn').onchange=e=>{w.buttons=e.target.checked;upd()}};
 
 'use strict';
 /* ===== Importar respaldo .mmbackup de tu app de gastos (zip con SQLite) ===== */
