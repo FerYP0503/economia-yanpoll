@@ -58,29 +58,90 @@ public class BankNotifPlugin extends Plugin {
         call.resolve();
     }
 
+    private boolean notifOn() {
+        return androidx.core.app.NotificationManagerCompat.from(getContext()).areNotificationsEnabled();
+    }
+
+    private boolean listenerOn() {
+        String flat = Settings.Secure.getString(getContext().getContentResolver(), "enabled_notification_listeners");
+        ComponentName cn = new ComponentName(getContext(), BankListener.class);
+        return flat != null && flat.contains(cn.flattenToString());
+    }
+
+    private void start(Intent i) {
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        getContext().startActivity(i);
+    }
+
+    private void openAppNotifSettings() {
+        try {
+            Intent i = new Intent("android.settings.APP_NOTIFICATION_SETTINGS");
+            i.putExtra("android.provider.extra.APP_PACKAGE", getContext().getPackageName());
+            i.putExtra("app_package", getContext().getPackageName());
+            i.putExtra("app_uid", getContext().getApplicationInfo().uid);
+            start(i);
+        } catch (Exception e) { openDetails(); }
+    }
+
+    private void openDetails() {
+        Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getContext().getPackageName()));
+        start(i);
+    }
+
     @PluginMethod
     public void requestNotif(PluginCall call) {
-        if (android.os.Build.VERSION.SDK_INT >= 33 && getActivity() != null) {
+        JSObject ret = new JSObject();
+        if (notifOn()) { ret.put("granted", true); call.resolve(ret); return; }
+        SharedPreferences sp = getContext().getSharedPreferences("perm", Context.MODE_PRIVATE);
+        boolean asked = sp.getBoolean("asked", false);
+        if (android.os.Build.VERSION.SDK_INT >= 33 && getActivity() != null && !asked) {
+            sp.edit().putBoolean("asked", true).apply();
             androidx.core.app.ActivityCompat.requestPermissions(getActivity(), new String[]{"android.permission.POST_NOTIFICATIONS"}, 7101);
+            ret.put("granted", false); ret.put("prompted", true);
+        } else {
+            openAppNotifSettings();
+            ret.put("granted", false); ret.put("settings", true);
         }
-        call.resolve();
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void status(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("listener", listenerOn());
+        ret.put("notif", notifOn());
+        ret.put("sdk", android.os.Build.VERSION.SDK_INT);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void openAppDetails(PluginCall call) {
+        try { openDetails(); call.resolve(); } catch (Exception e) { call.reject(e.getMessage()); }
     }
 
     @PluginMethod
     public void isEnabled(PluginCall call) {
-        String flat = Settings.Secure.getString(getContext().getContentResolver(), "enabled_notification_listeners");
-        ComponentName cn = new ComponentName(getContext(), BankListener.class);
         JSObject ret = new JSObject();
-        ret.put("enabled", flat != null && flat.contains(cn.flattenToString()));
+        ret.put("enabled", listenerOn());
         call.resolve(ret);
     }
 
     @PluginMethod
     public void openSettings(PluginCall call) {
-        Intent i = new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS");
-        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        getContext().startActivity(i);
-        call.resolve();
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                try {
+                    Intent d = new Intent("android.settings.NOTIFICATION_LISTENER_DETAIL_SETTINGS");
+                    d.putExtra("android.provider.extra.NOTIFICATION_LISTENER_COMPONENT_NAME", new ComponentName(getContext(), BankListener.class).flattenToString());
+                    start(d);
+                    call.resolve();
+                    return;
+                } catch (Exception ignored) { }
+            }
+            try { start(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")); }
+            catch (Exception e2) { openDetails(); }
+            call.resolve();
+        } catch (Exception e) { call.reject(e.getMessage()); }
     }
 
     @PluginMethod
