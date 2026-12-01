@@ -624,6 +624,7 @@ function vInicio(){
     <div class="row"><span>Líquido ${money0(c.liquid)}</span><span>Ahorro e inversión ${money0(c.saving+c.invest)}</span><span>Por cobrar ${money0(c.porCobrar)}</span></div>
     ${goal?`<div class="bar" style="margin-top:6px"><i style="width:${(pct*100).toFixed(1)}%"></i></div><div class="row"><span>Meta ${y}: ${money0(goal)} · ${Math.round(pct*100)}%</span><span>Cierre estimado ${money0(fc.iaEnd)}</span></div>`:''}
   </section>
+  ${typeof alertBanner==='function'?alertBanner():''}
   ${typeof inboxCard==='function'?inboxCard():''}
   <section class="card"><div class="row"><h2 style="margin:0">${MESL[m-1]}</h2><span class="sp"></span><button class="btn sec sm" data-go="presupuesto">Presupuesto</button></div>
     <div class="grid3" style="margin-top:10px">
@@ -872,6 +873,8 @@ function vSettings(){
    <label class="field"><span>Dinero al inicio del año (S/)</span><input class="inp" inputmode="decimal" data-meta="startMoney" value="${m.startMoney}"></label>
    <label class="field"><span>Tipo de cambio US$ → S/</span><input class="inp" inputmode="decimal" data-meta="fx" value="${m.fx}"></label>
    <label class="field"><span>Colchón objetivo (meses de gasto)</span><input class="inp" inputmode="decimal" data-meta="cushion" value="${m.cushion}"></label>
+   <label class="field"><span>Avisarme cuando use este % del presupuesto</span><input class="inp" inputmode="numeric" id="alertpct" value="${S.settings.alertPct||85}"></label>
+   <button class="btn sec" data-act="notifperm">Permitir notificaciones de alerta</button>
    <label class="field"><span>Tema</span><select class="inp" id="theme"><option value="auto" ${S.settings.theme==='auto'?'selected':''}>Automático</option><option value="light" ${S.settings.theme==='light'?'selected':''}>Claro</option><option value="dark" ${S.settings.theme==='dark'?'selected':''}>Oscuro</option></select></label>
   </div></section>
   <section class="card"><h2>Previsional (no disponible)</h2><div class="stack">${Object.entries(m.previsional||{}).map(([k,v])=>`<label class="field"><span>${esc(k)}</span><input class="inp" inputmode="decimal" data-prev="${esc(k)}" value="${v}"></label>`).join('')}</div></section>
@@ -880,13 +883,14 @@ function vSettings(){
 AFTER.ajustes=()=>{
   document.querySelectorAll('[data-meta]').forEach(i=>i.addEventListener('change',()=>{const v=parseFloat(i.value.replace(',','.'));if(isNaN(v)){toast('Escribe un número');return}S.meta[i.dataset.meta]=v;commit();toast('Guardado')}));
   document.querySelectorAll('[data-prev]').forEach(i=>i.addEventListener('change',()=>{S.meta.previsional[i.dataset.prev]=parseFloat(i.value)||0;commit();toast('Guardado')}));
+  $('#alertpct').addEventListener('change',e=>{const v=parseFloat(e.target.value);if(v>0&&v<=150){S.settings.alertPct=v;S.settings.alerted={};commit();toast('Te avisaré al '+v+'%')}});
   $('#theme').addEventListener('change',e=>{S.settings.theme=e.target.value;commit();applyTheme()});
 };
 AFTER.categorias=()=>{document.querySelectorAll('[data-catgroup]').forEach(s=>s.addEventListener('change',()=>{S.catGroup[s.dataset.catgroup]=s.value;commit();toast('Grupo actualizado')}))};
 function vInstall(){
   const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
   return `<div class="stack">${standalone?'<div class="verdict good">Ya la estás usando como app instalada.</div>':''}
-  <section class="card"><h2>Android (Chrome)</h2><ol class="small" style="padding-left:18px;line-height:1.6;margin:0"><li>Abre la dirección de la app en Chrome con internet (solo la primera vez).</li><li>Toca el menú ⋮ → <b>Instalar app</b> o <b>Agregar a la pantalla principal</b>.</li><li>Desde ahí se abre como una app y funciona sin internet.</li></ol></section>
+  <section class="card"><h2>Android: APK (recomendada)</h2><p class="note">Descarga <b>FinanzasYanPoll.apk</b> desde github.com/FerYP0503/economia-yanpoll/releases, ábrela y permite "instalar apps desconocidas". La APK puede leer las notificaciones de Yape y tus bancos para registrar pagos sola.</p></section><section class="card"><h2>Android sin APK (Chrome)</h2><ol class="small" style="padding-left:18px;line-height:1.6;margin:0"><li>Abre la dirección de la app en Chrome con internet (solo la primera vez).</li><li>Toca el menú ⋮ → <b>Instalar app</b> o <b>Agregar a la pantalla principal</b>.</li><li>Desde ahí se abre como una app y funciona sin internet.</li></ol></section>
   <section class="card"><h2>iPhone (Safari)</h2><ol class="small" style="padding-left:18px;line-height:1.6;margin:0"><li>Abre la dirección en Safari.</li><li>Toca Compartir → <b>Agregar a inicio</b>.</li></ol></section>
   <section class="card"><h2>Tus datos</h2><p class="note">Se guardan solo en tu teléfono (nada sale a internet). Si borras los datos del navegador o cambias de celular, restaura desde un respaldo. La app te recordará hacer uno cada 2 semanas.</p></section></div>`;
 }
@@ -974,7 +978,7 @@ function saveTx(){
     if(F.id){const i=S.tx.findIndex(x=>x.id===F.id);if(i>=0)S.tx[i]=o;else S.tx.push(o);S.tr=S.tr.filter(x=>x.id!==F.id)}else S.tx.push(o);
     if(F.t==='g'&&!S.catGroup[F.cat])S.catGroup[F.cat]='Otros';
   }
-  commit();closeSheet();render();toast(F.id?'Movimiento actualizado':'Guardado'+(F.c==='x'&&F.t!=='r'?' como no planificado':''));
+  commit();closeSheet();render();toast(F.id?'Movimiento actualizado':'Guardado'+(F.c==='x'&&F.t!=='r'?' como no planificado':''));if(F.t==='g'&&F.c==='h'&&typeof checkBudgetAlerts==='function')setTimeout(()=>checkBudgetAlerts(),900);
 }
 
 /* ================== otras hojas de edición ================== */
@@ -1109,6 +1113,7 @@ document.addEventListener('click',e=>{
     if(r.dup){o.innerHTML='<div class="verdict warn" style="margin-top:10px">Ese mensaje ya fue capturado.</div>';return}
     const it=r.p;o.innerHTML=`<div class="verdict good" style="margin-top:10px">${it.t==='g'?'Gasto':'Ingreso'} de ${money(it.amt)}${it.com?' · '+esc(it.com):''} · ${esc(it.cat)} (${Math.round((it.p||0)*100)}%) · ${esc(it.acc)}${r.saved?' — guardado':''}</div>`;$('#cap').value='';
     if(!r.saved)openInbox(it.id)}
+  else if(act==='notifperm'){askNotifPermission().then(()=>toast('Listo'))}
   else if(act==='nperm'){const P=nativePlugin();if(P)P.openSettings().catch(()=>{})}
   else if(act==='export')doExport();
   else if(act==='csv')doCSV();
@@ -1125,6 +1130,7 @@ function boot(){
   if(!location.hash)history.replaceState(null,'','#inicio');
   if(typeof handleIncoming==='function')handleIncoming();
   render();
+  setTimeout(()=>{if(typeof checkBudgetAlerts==='function')checkBudgetAlerts(true)},1500);
   if(typeof pullNative==='function'){pullNative();document.addEventListener('visibilitychange',()=>{if(!document.hidden)pullNative()})}
   if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
   if(src==='seed'&&!(typeof SEED!=='undefined'&&SEED))setTimeout(()=>{go('respaldo');toast('Importa tu respaldo o tu Excel para empezar')},300);
@@ -1261,7 +1267,7 @@ function captureText(raw,source){
 }
 function saveParsed(it,auto){
   const a=acc(it.acc);const o={id:nextId(),d:it.d,t:it.t,cat:it.cat,acc:it.acc,amt:it.amt,pen:a&&a.cur==='USD'?r2(it.amt*S.meta.fx):it.amt,com:it.com,c:it.c,raw:it.raw,auto:true};
-  S.tx.push(o);if(it.t==='g'&&!S.catGroup[it.cat])S.catGroup[it.cat]='Otros';S.inbox=(S.inbox||[]).filter(x=>x.id!==it.id);commit();if(auto)toast('Registrado: '+(it.t==='g'?'−':'+')+money(it.amt)+' '+it.cat);return o;
+  S.tx.push(o);if(it.t==='g'&&!S.catGroup[it.cat])S.catGroup[it.cat]='Otros';S.inbox=(S.inbox||[]).filter(x=>x.id!==it.id);commit();if(it.t==='g'&&it.c==='h')setTimeout(()=>checkBudgetAlerts(true),500);if(auto)toast('Registrado: '+(it.t==='g'?'−':'+')+money(it.amt)+' '+it.cat);return o;
 }
 function inboxCard(){
   const l=S.inbox||[];if(!l.length)return '';
@@ -1275,14 +1281,14 @@ function nativePlugin(){if(!BankNotif&&NATIVE()&&window.Capacitor.registerPlugin
 async function pullNative(){
   const P=nativePlugin();if(!P)return;
   try{const r=await P.getPending();const items=(r&&r.items)||[];let n=0,s=0;for(const it of items){const res=captureText([it.title,it.text].filter(Boolean).join('. '),it.app||'notificación');if(res.ok&&!res.dup){n++;if(res.saved)s++}}
-    if(n){C=null;render();toast(s?s+' movimientos registrados automáticamente'+(n>s?' y '+(n-s)+' por confirmar':''):n+' movimientos por confirmar')}}catch(e){console.warn(e)}
+    if(n){C=null;render();checkBudgetAlerts(true);toast(s?s+' movimientos registrados automáticamente'+(n>s?' y '+(n-s)+' por confirmar':''):n+' movimientos por confirmar')}}catch(e){console.warn(e)}
 }
 async function nativeStatus(){const P=nativePlugin();if(!P)return null;try{const r=await P.isEnabled();return !!r.enabled}catch(e){return null}}
 function vCapture(){
   const native=NATIVE();
   const url=location.href.split('#')[0].split('?')[0];
   return `<div class="stack">
-   ${native?`<section class="card"><h2>Lectura automática de notificaciones</h2><div id="nstat" class="verdict warn">Revisando permiso…</div><p class="note" style="margin-top:8px">Cuando Yape, BCP, BBVA, Interbank, Plin o un SMS de tu banco muestre un pago o un abono, la app lo guarda. Al abrirla te pide confirmarlo o lo registra sola si activas el guardado automático.</p><button class="btn" style="margin-top:10px" data-act="nperm">Dar permiso de notificaciones</button></section>`:''}
+   ${native?`<section class="card"><h2>Lectura automática de notificaciones</h2><div id="nstat" class="verdict warn">Revisando permiso…</div><p class="note" style="margin-top:8px">Cuando Yape, BCP, BBVA, Interbank, Plin o un SMS de tu banco muestre un pago o un abono, la app lo guarda. Al abrirla te pide confirmarlo o lo registra sola si activas el guardado automático.</p><div class="row" style="margin-top:10px"><button class="btn" data-act="nperm">Dar permiso de lectura</button><button class="btn sec" data-act="notifperm">Permitir alertas</button></div></section>`:''}
    <section class="card"><h2>Pegar o compartir un mensaje</h2><p class="note">Copia la notificación, el SMS o el voucher de Yape/Plin y pégalo aquí. La IA saca el monto, el comercio o la persona, la cuenta y la categoría.</p>
     <textarea id="cap" class="inp" style="min-height:90px;font-family:inherit;font-size:14px;margin-top:8px" placeholder="Ej. Yapeaste S/ 25.00 a Juan Perez"></textarea>
     <div class="row" style="margin-top:8px"><button class="btn" data-act="capread">Leer mensaje</button><button class="btn sec" data-act="capdemo">Probar un ejemplo</button></div><div id="capres"></div></section>
@@ -1305,5 +1311,33 @@ function handleIncoming(){
   setTimeout(()=>{if(!r.ok)toast('No encontré un monto en el mensaje');else if(r.dup)toast('Ese movimiento ya estaba capturado');else if(r.saved)toast('Registrado: '+money(r.p.amt)+' en '+r.p.cat);else{const it=(S.inbox||[]).slice(-1)[0];if(it)openInbox(it.id)}},300);
 }
 function openInbox(id){const it=(S.inbox||[]).find(x=>x.id===id);if(!it)return;openTx(null,{t:it.t,amt:it.amt,cat:it.cat,com:it.com,acc:it.acc,d:it.d,c:it.c,inboxId:it.id,raw:it.raw})}
+
+/* ================== ALERTAS DE PRESUPUESTO ================== */
+function budgetAlerts(){
+  const now=new Date();const y=now.getFullYear(),m=now.getMonth()+1;const day=now.getDate(),dim=daysInMonth(y,m);const frac=day/dim;
+  const thr=(S.settings.alertPct||85)/100;const b=budgetFor(y,m);const a=agg(y,m);const out=[];
+  const chk=(key,name,sp,bud)=>{if(!(bud>0))return;const p=sp/bud;
+    if(p>=1)out.push({key:key+':100',lv:'bad',name,p,t:(name?name+': ':'')+'te pasaste del presupuesto',b:'Llevas '+money0(sp)+' de '+money0(bud)+' ('+Math.round(p*100)+'%). Te pasaste por '+money0(sp-bud)+'.'});
+    else if(p>=thr)out.push({key:key+':thr',lv:'warn',name,p,t:(name?name+': ':'')+'usaste '+Math.round(p*100)+'% del presupuesto',b:'Te quedan '+money0(bud-sp)+' para '+(dim-day+1)+' días ('+money0((bud-sp)/(dim-day+1))+' por día).'});
+    else if(day>=5&&frac<0.9&&sp/frac>bud*1.15)out.push({key:key+':pace',lv:'warn',name,p,t:(name?name+': ':'')+'vas muy rápido',b:'A este ritmo terminarías el mes en '+money0(sp/frac)+' (presupuesto '+money0(bud)+').'})};
+  chk('total','',a.outH,b.exp);
+  for(const[g,bud]of Object.entries(b.byGroup))chk('g:'+g,g,a.byGroup[g]||0,bud);
+  return out;
+}
+function nativeNotify(title,body){const P=nativePlugin();if(P){P.notify({title,body}).catch(()=>{});return true}
+  try{if('Notification' in window&&Notification.permission==='granted'){if(navigator.serviceWorker&&navigator.serviceWorker.controller)navigator.serviceWorker.ready.then(r=>r.showNotification(title,{body,icon:'icon-192.png'}));else new Notification(title,{body});return true}}catch(e){}return false}
+function checkBudgetAlerts(quiet){
+  const al=budgetAlerts();const k=ym(todayStr());S.settings.alerted=S.settings.alerted||{};const done=S.settings.alerted[k]||[];let fresh=[];
+  for(const x of al)if(!done.includes(x.key)){fresh.push(x);done.push(x.key)}
+  S.settings.alerted={[k]:done};
+  if(fresh.length){persist(true);fresh.sort((p,q)=>q.p-p.p);const f=fresh[0];nativeNotify('⚠ '+f.t.charAt(0).toUpperCase()+f.t.slice(1),f.b+(fresh.length>1?' (+'+(fresh.length-1)+' alertas más)':''));if(!quiet)toast(f.t)}
+  syncNativeBudget();return al;
+}
+function syncNativeBudget(){const P=nativePlugin();if(!P)return;const now=new Date();const b=budgetFor(now.getFullYear(),now.getMonth()+1);const a=agg(now.getFullYear(),now.getMonth()+1);
+  P.setBudget({month:ym(todayStr()),budget:b.exp,spent:r2(a.outH),threshold:(S.settings.alertPct||85)}).catch(()=>{})}
+function alertBanner(){const al=budgetAlerts();if(!al.length)return '';al.sort((p,q)=>q.p-p.p);
+  return `<section class="card" data-go="presupuesto" style="cursor:pointer;border:2px solid var(--${al[0].lv==='bad'?'bad':'warn'})"><h2 style="color:var(--${al[0].lv==='bad'?'bad':'warn'})">Alerta de presupuesto</h2><div class="list">${al.slice(0,4).map(x=>`<div class="ins"><span class="dot ${x.lv}"></span><div><b>${esc(x.t.charAt(0).toUpperCase()+x.t.slice(1))}</b><p>${esc(x.b)}</p></div></div>`).join('')}</div></section>`}
+async function askNotifPermission(){const P=nativePlugin();if(P){try{await P.requestNotif()}catch(e){}return}
+  if('Notification' in window&&Notification.permission==='default'){try{await Notification.requestPermission()}catch(e){}}}
 
 document.querySelectorAll("[data-ic]").forEach(e=>e.outerHTML=I[e.dataset.ic]);boot();</script></body></html>

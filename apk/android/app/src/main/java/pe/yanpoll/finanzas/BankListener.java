@@ -31,6 +31,7 @@ public class BankListener extends NotificationListenerService {
             String all = title + " " + text;
             if (!MONEY.matcher(all).find() || !WORDS.matcher(all).find()) return;
             save(this, sbn.getPackageName(), title, text, sbn.getPostTime());
+            Alerts.onPayment(this, all);
         } catch (Exception ignored) { }
     }
 

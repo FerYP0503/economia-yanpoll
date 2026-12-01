@@ -40,6 +40,33 @@ public class BankNotifPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void notify(PluginCall call) {
+        Alerts.notify(getContext(), call.getString("title", "Finanzas"), call.getString("body", ""));
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setBudget(PluginCall call) {
+        SharedPreferences sp = getContext().getSharedPreferences("budget", Context.MODE_PRIVATE);
+        String month = call.getString("month", "");
+        SharedPreferences.Editor e = sp.edit();
+        if (!month.equals(sp.getString("month", ""))) e.putString("notified", "");
+        e.putString("month", month)
+         .putFloat("budget", call.getFloat("budget", 0f))
+         .putFloat("spent", call.getFloat("spent", 0f))
+         .putFloat("threshold", call.getFloat("threshold", 85f)).apply();
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void requestNotif(PluginCall call) {
+        if (android.os.Build.VERSION.SDK_INT >= 33 && getActivity() != null) {
+            androidx.core.app.ActivityCompat.requestPermissions(getActivity(), new String[]{"android.permission.POST_NOTIFICATIONS"}, 7101);
+        }
+        call.resolve();
+    }
+
+    @PluginMethod
     public void isEnabled(PluginCall call) {
         String flat = Settings.Secure.getString(getContext().getContentResolver(), "enabled_notification_listeners");
         ComponentName cn = new ComponentName(getContext(), BankListener.class);
