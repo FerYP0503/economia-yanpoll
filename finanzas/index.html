@@ -1120,7 +1120,7 @@ function vInstall(){
 /* ================== hoja: agregar / editar movimiento ================== */
 let F=null;
 function openSheet(html,onMount){const had=$('.scrim');if(had)had.remove();const s=document.createElement('div');s.className='scrim';s.innerHTML=`<div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div>${html}</div>`;s.addEventListener('click',e=>{if(e.target===s)closeSheet()});document.body.appendChild(s);document.body.style.overflow='hidden';if(!had)sheetPushed();if(onMount)onMount(s)}
-function closeSheet(fromPop){const s=$('.scrim');if(s)s.remove();document.body.style.overflow='';if(!fromPop&&history.state&&history.state.sheet){skipPop=true;history.back()}}
+function closeSheet(fromPop){const s=$('.scrim');if(s)s.remove();document.body.style.overflow='';if(!fromPop&&history.state&&history.state.sheet){skipPop=true;history.back();setTimeout(()=>{skipPop=false},500)}}
 function askConfirm(msg,okText,fn){openSheet(`<h2>${esc(msg)}</h2><div class="row"><button class="btn sec" data-x="no" style="flex:1">Cancelar</button><button class="btn danger" data-x="ok" style="flex:1">${esc(okText)}</button></div>`,s=>{s.querySelector('[data-x=no]').onclick=closeSheet;s.querySelector('[data-x=ok]').onclick=()=>{closeSheet();fn()}})}
 function openTx(existing,preset){
   const t0=existing||{};const isTr=existing&&existing.from!==undefined;
@@ -1512,7 +1512,11 @@ function inboxCard(){
 }
 const NATIVE=()=>window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform();
 let BankNotif=null;
-function nativePlugin(){if(!BankNotif&&NATIVE()&&window.Capacitor.registerPlugin)BankNotif=window.Capacitor.registerPlugin('BankNotif');return BankNotif}
+// El APK no trae @capacitor/core: se habla con el puente nativo directamente.
+function capPlugin(name){const C=window.Capacitor;return new Proxy({},{get:(_,m)=>{if(m==='then')return undefined;
+  if(m==='addListener')return (ev,cb)=>Promise.resolve(C.addListener(name,ev,cb));
+  return (opts)=>C.nativePromise(name,m,opts||{})}})}
+function nativePlugin(){if(!BankNotif&&NATIVE()&&window.Capacitor.nativePromise)BankNotif=capPlugin('BankNotif');return BankNotif}
 async function pullNative(){
   const P=nativePlugin();if(!P)return;
   try{const r=await P.getPending();const items=(r&&r.items)||[];let n=0,s=0;for(const it of items){const res=captureText([it.title,it.text].filter(Boolean).join('. '),it.app||'notificación');if(res.ok&&!res.dup){n++;if(res.saved)s++}}
@@ -1679,7 +1683,7 @@ function backAction(){
   if(SUBMAS.includes(r))go('mas');else go('inicio');return true;
 }
 function setupNativeBack(){if(!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform()))return;
-  try{const App=window.Capacitor.registerPlugin('App');App.addListener('backButton',()=>{if(!backAction())App.minimizeApp()})}catch(e){console.warn(e)}}
+  try{const App=capPlugin('App');App.addListener('backButton',()=>{if(!backAction())App.minimizeApp()})}catch(e){console.warn(e)}}
 
 /* ================== tarjeta en Inicio y modo privado ================== */
 function gustosCard(){const G=gustosInfo();const pct=G.monthly?Math.min(1,G.thisM/G.monthly):0;
