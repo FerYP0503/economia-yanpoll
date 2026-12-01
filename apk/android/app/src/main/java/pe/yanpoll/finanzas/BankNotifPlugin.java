@@ -173,14 +173,16 @@ public class BankNotifPlugin extends Plugin {
             File dir = new File(getContext().getCacheDir(), "export");
             dir.mkdirs();
             File f = new File(dir, name);
-            try (FileOutputStream os = new FileOutputStream(f)) { os.write(text.getBytes(StandardCharsets.UTF_8)); }
+            String b64 = call.getString("base64", null);
+            byte[] bytes = b64 != null ? android.util.Base64.decode(b64, android.util.Base64.DEFAULT) : text.getBytes(StandardCharsets.UTF_8);
+            try (FileOutputStream os = new FileOutputStream(f)) { os.write(bytes); }
             Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", f);
             Intent send = new Intent(Intent.ACTION_SEND);
             send.setType(mime);
             send.putExtra(Intent.EXTRA_STREAM, uri);
             send.putExtra(Intent.EXTRA_SUBJECT, name);
             send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            Intent chooser = Intent.createChooser(send, "Guardar respaldo");
+            Intent chooser = Intent.createChooser(send, mime.equals("application/pdf") ? "Guardar o enviar reporte" : "Guardar respaldo");
             chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
             getContext().startActivity(chooser);
             call.resolve();
