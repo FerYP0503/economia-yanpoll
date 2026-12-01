@@ -197,8 +197,8 @@ function initials(s){const w=String(s).replace(/[^\p{L}\p{N} ]/gu,'').trim().spl
 let S=null;
 function defaultState(){return{v:1,meta:{currency:'PEN',fx:3.3,year:new Date().getFullYear(),startMoney:0,goal:10000,cushion:3,history:[],anchor:'',loanBase:'',previsional:{},snap2026:[]},
   groups:['Vivienda y servicios','Transporte','Comunicación','Familia','Salidas y ocio','Estudios','Deudas y cuotas','Seguros','Imprevistos','Préstamos e inversión','Otros'],
-  catGroup:{},accounts:[{name:'Efectivo',cur:'PEN',type:'liquido',init:0,exclude:false}],budget:[],loans:[],tx:[],tr:[],goals:[],
-  settings:{lastBackup:null,theme:'auto',loanCats:['Préstamo','Prestamos'],loanInCats:['Emprestamo']},seq:1}}
+  catGroup:{},accounts:[{name:'Efectivo',cur:'PEN',type:'liquido',init:0,exclude:false}],budget:[],loans:[],tx:[],tr:[],goals:[],inbox:[],vals:{},pos:[],
+  settings:{lastBackup:null,theme:'auto',autoSave:false,loanCats:['Préstamo','Prestamos'],loanInCats:['Emprestamo']},seq:1}}
 function fromSeed(seed){
   const st=defaultState(); if(!seed) return st;
   Object.assign(st.meta,seed.meta);st.meta.snaps={};(seed.meta.snap2026||[]).slice(0,9).forEach((v,i)=>{if(v)st.meta.snaps[monthEnd(st.meta.year,i+1)]=v}); st.groups=seed.groups; st.catGroup=seed.catGroup; st.accounts=seed.accounts; st.budget=seed.budget.map((b,i)=>({id:'b'+i,...b,from:st.meta.year+'-'+pad(b.from||1),to:(b.to||12)>=12?'':st.meta.year+'-'+pad(b.to)}));
@@ -259,7 +259,7 @@ function calc(){
   c.porCobrar=r2(sum(c.people.map(p=>p.owed)));
   // dinero actual
   let liquid=0,saving=0,invest=0,credit=0;
-  for(const a of S.accounts){if(a.exclude)continue;const v=(bal[a.name]||0)*fxOf(a);if(a.type==='ahorro')saving+=v;else if(a.type==='inversion')invest+=v;else if(a.type==='credito')credit+=v;else liquid+=v}
+  for(const a of S.accounts){if(a.exclude)continue;const v=(a.type==='ahorro'||a.type==='inversion')&&typeof invInfo==='function'?invInfo(a.name).valuePEN:(bal[a.name]||0)*fxOf(a);if(a.type==='ahorro')saving+=v;else if(a.type==='inversion')invest+=v;else if(a.type==='credito')credit+=v;else liquid+=v}
   c.liquid=r2(liquid);c.saving=r2(saving);c.invest=r2(invest);c.credit=r2(credit);
   c.da=r2(liquid+saving+invest+credit+c.porCobrar);
   c.previsional=sum(Object.values(S.meta.previsional||{}));
@@ -494,6 +494,7 @@ function buildInsights(){
   const subs=detectSubs();if(subs.length)out.push({lv:'info',w:25,t:'Pagos recurrentes: '+money0(sum(subs.map(s=>s.amt)))+'/mes',p:subs.slice(0,5).map(s=>s.name+' '+money0(s.amt)).join(' · ')});
   // respaldo
   const lb=S.settings.lastBackup;const dd=lb?(Date.now()-Date.parse(lb))/864e5:999;if(dd>14)out.push({lv:'warn',w:85,t:lb?'Último respaldo hace '+Math.floor(dd)+' días':'Aún no has hecho un respaldo',p:'Tus datos viven solo en este teléfono. Exporta un respaldo en Más → Respaldo.',go:'backup'});
+  if(typeof investInsights==='function')out.push(...investInsights());
   return out.sort((a,b)=>b.w-a.w);
 }
 function detectSubs(){
@@ -570,9 +571,9 @@ function waterfall(steps){
 
 /* ================== app shell ================== */
 const UI={atab:'noplan',bm:null,movF:{q:'',m:'',k:'all',page:1},year:null,showAllCats:false};
-const ROUTES={inicio:'Inicio',movimientos:'Movimientos',noplan:'Plan vs Real',presupuesto:'Presupuesto',proyeccion:'Proyección',tendencias:'Tendencias',mas:'Más',cuentas:'Cuentas',prestamos:'Préstamos',metas:'Metas de ahorro',simulador:'¿Puedo comprarlo?',respaldo:'Respaldo e importación',ajustes:'Ajustes',categorias:'Categorías',instalar:'Instalar en el celular'};
+const ROUTES={inicio:'Inicio',movimientos:'Movimientos',noplan:'Plan vs Real',presupuesto:'Presupuesto',proyeccion:'Proyección',tendencias:'Tendencias',mas:'Más',cuentas:'Cuentas',prestamos:'Préstamos',metas:'Metas de ahorro',simulador:'¿Puedo comprarlo?',respaldo:'Respaldo e importación',ajustes:'Ajustes',categorias:'Categorías',instalar:'Instalar en el celular',inversiones:'Inversiones',captura:'Registro automático'};
 const ANAL=['noplan','presupuesto','proyeccion','tendencias'];
-const SUBMAS=['cuentas','prestamos','metas','simulador','respaldo','ajustes','categorias','instalar'];
+const SUBMAS=['inversiones','captura','cuentas','prestamos','metas','simulador','respaldo','ajustes','categorias','instalar'];
 function route(){const h=(location.hash||'').slice(1);return ROUTES[h]?h:'inicio'}
 function go(r){if(location.hash.slice(1)===r)render();else location.hash=r;window.scrollTo(0,0)}
 function $(s,el=document){return el.querySelector(s)}
@@ -591,7 +592,7 @@ function render(){
   let body='';
   try{
     if(isA)body=`<div class="seg" role="tablist" style="margin-bottom:12px">${ANAL.map(a=>`<button role="tab" class="${a===r?'on':''}" data-go="${a}">${ROUTES[a]}</button>`).join('')}</div>`;
-    body+=({inicio:vInicio,movimientos:vMovs,noplan:vNoPlan,presupuesto:vBudget,proyeccion:vProj,tendencias:vTrends,mas:vMas,cuentas:vAccounts,prestamos:vLoans,metas:vGoals,simulador:vSim,respaldo:vBackup,ajustes:vSettings,categorias:vCats,instalar:vInstall})[r]();
+    body+=({inversiones:vInvest,captura:vCapture,inicio:vInicio,movimientos:vMovs,noplan:vNoPlan,presupuesto:vBudget,proyeccion:vProj,tendencias:vTrends,mas:vMas,cuentas:vAccounts,prestamos:vLoans,metas:vGoals,simulador:vSim,respaldo:vBackup,ajustes:vSettings,categorias:vCats,instalar:vInstall})[r]();
   }catch(e){console.error(e);body+=`<div class="card"><b>Algo falló al mostrar esta sección.</b><p class="note">${esc(e.message)}</p></div>`}
   v.innerHTML=head+body;
   const after=AFTER[r];if(after)after();
@@ -623,6 +624,7 @@ function vInicio(){
     <div class="row"><span>Líquido ${money0(c.liquid)}</span><span>Ahorro e inversión ${money0(c.saving+c.invest)}</span><span>Por cobrar ${money0(c.porCobrar)}</span></div>
     ${goal?`<div class="bar" style="margin-top:6px"><i style="width:${(pct*100).toFixed(1)}%"></i></div><div class="row"><span>Meta ${y}: ${money0(goal)} · ${Math.round(pct*100)}%</span><span>Cierre estimado ${money0(fc.iaEnd)}</span></div>`:''}
   </section>
+  ${typeof inboxCard==='function'?inboxCard():''}
   <section class="card"><div class="row"><h2 style="margin:0">${MESL[m-1]}</h2><span class="sp"></span><button class="btn sec sm" data-go="presupuesto">Presupuesto</button></div>
     <div class="grid3" style="margin-top:10px">
       <div class="kpi"><div class="k">Ingresos</div><div class="v pos">${money0(a.inH+a.inX)}</div></div>
@@ -785,7 +787,7 @@ function vTrends(){
 
 /* ================== MÁS ================== */
 function vMas(){
-  const items=[['cuentas',I.wallet,'Cuentas','Saldos de BCP, BBVA, efectivo, dólares…'],['prestamos',I.hand,'Préstamos','Quién te debe y cuánto'],['metas',I.flag,'Metas de ahorro','Meta anual, colchón y metas propias'],['simulador',I.calc,'¿Puedo comprarlo?','Simula una compra grande antes de hacerla'],['categorias',I.tag,'Categorías','Agrupa tus categorías para el presupuesto'],['respaldo',I.save,'Respaldo e importación','Exporta, restaura o importa tu Excel'],['ajustes',I.gear,'Ajustes','Meta, tipo de cambio, tema'],['instalar',I.phone,'Instalar en el celular','Úsala sin internet']];
+  const items=[['captura',I.bolt,'Registro automático','Captura pagos de Yape, BCP, BBVA y SMS'],['inversiones',I.chart,'Inversiones','Acciones, Ágora: cuánto ganas y rentabilidad'],['cuentas',I.wallet,'Cuentas','Saldos de BCP, BBVA, efectivo, dólares…'],['prestamos',I.hand,'Préstamos','Quién te debe y cuánto'],['metas',I.flag,'Metas de ahorro','Meta anual, colchón y metas propias'],['simulador',I.calc,'¿Puedo comprarlo?','Simula una compra grande antes de hacerla'],['categorias',I.tag,'Categorías','Agrupa tus categorías para el presupuesto'],['respaldo',I.save,'Respaldo e importación','Exporta, restaura o importa tu Excel'],['ajustes',I.gear,'Ajustes','Meta, tipo de cambio, tema'],['instalar',I.phone,'Instalar en el celular','Úsala sin internet']];
   return `<div class="card menu"><div class="list">${items.map(([r,ic,t,s])=>`<div class="li" data-go="${r}"><div class="ic">${ic}</div><div class="tx"><div class="t1">${t}</div><div class="t2">${s}</div></div></div>`).join('')}</div></div>
   <p class="note" style="margin-top:12px">Todo se guarda en este teléfono. La IA (categorías, comentarios, alertas y proyecciones) funciona sin internet. ${AI.acc?'Precisión de la IA al categorizar: '+Math.round(AI.acc.top1*100)+'% a la primera, '+Math.round(AI.acc.top3*100)+'% entre sus 3 sugerencias.':''}</p>`;
 }
@@ -896,10 +898,10 @@ function closeSheet(){const s=$('.scrim');if(s)s.remove();document.body.style.ov
 function askConfirm(msg,okText,fn){openSheet(`<h2>${esc(msg)}</h2><div class="row"><button class="btn sec" data-x="no" style="flex:1">Cancelar</button><button class="btn danger" data-x="ok" style="flex:1">${esc(okText)}</button></div>`,s=>{s.querySelector('[data-x=no]').onclick=closeSheet;s.querySelector('[data-x=ok]').onclick=()=>{closeSheet();fn()}})}
 function openTx(existing,preset){
   const t0=existing||{};const isTr=existing&&existing.from!==undefined;
-  F={id:t0.id||null,t:isTr?'r':(t0.t||preset?.t||'g'),amt:t0.amt??t0.a1??preset?.amt??'',cat:t0.cat||preset?.cat||'',com:t0.com||preset?.com||'',acc:t0.acc||t0.from||'',to:t0.to||'',d:t0.d||todayStr(),c:t0.c||preset?.c||'h',cSet:!!existing||!!preset?.c,catSet:!!t0.cat||!!preset?.cat,accSet:!!existing};
+  F={id:t0.id||null,t:isTr?'r':(t0.t||preset?.t||'g'),amt:t0.amt??t0.a1??preset?.amt??'',cat:t0.cat||preset?.cat||'',com:t0.com||preset?.com||'',acc:t0.acc||t0.from||preset?.acc||'',to:t0.to||'',d:t0.d||preset?.d||todayStr(),inboxId:preset?.inboxId||null,raw:t0.raw||preset?.raw||'',c:t0.c||preset?.c||'h',cSet:!!existing||!!preset?.c,catSet:!!t0.cat||!!preset?.cat,accSet:!!existing||!!preset?.acc};
   if(!F.acc){const u={};for(const t of S.tx.slice(-200))u[t.acc]=(u[t.acc]||0)+1;F.acc=Object.entries(u).sort((a,b)=>b[1]-a[1])[0]?.[0]||S.accounts[0]?.name||'Efectivo'}
   const accOpts=sel=>S.accounts.filter(a=>a.type!=='terceros'||a.name===sel).map(a=>`<option ${a.name===sel?'selected':''}>${esc(a.name)}</option>`).join('')+S.accounts.filter(a=>a.type==='terceros'&&a.name!==sel).map(a=>`<option>${esc(a.name)}</option>`).join('');
-  openSheet(`<h2>${existing?'Editar movimiento':'Nuevo movimiento'}</h2>
+  openSheet(`<div class="row"><h2 style="margin:0;flex:1">${existing?'Editar movimiento':preset?.inboxId?'Confirmar movimiento':'Nuevo movimiento'}</h2>${existing||preset?.inboxId?'':'<button class="btn sec sm" data-go="captura" onclick="closeSheet()">Pegar mensaje</button>'}</div><div style="height:10px"></div>${F.raw?`<p class="note" style="margin-bottom:8px">Mensaje: “${esc(F.raw)}”</p>`:''}
    <div class="stack">
    <div class="seg" id="ft">${[['g','Gasto'],['i','Ingreso'],['r','Transferencia']].map(([k,l])=>`<button class="${F.t===k?'on':''}" data-ft="${k}">${l}</button>`).join('')}</div>
    <input id="famt" class="inp amount" inputmode="decimal" placeholder="S/ 0.00" value="${F.amt}" aria-label="Monto">
@@ -968,7 +970,7 @@ function saveTx(){
   }else{
     if(!F.cat){toast('Elige una categoría');return}
     const accName=$('#facc').value;const a=acc(accName);
-    const o={id:F.id||nextId(),d,t:F.t,cat:F.cat,acc:accName,amt,pen:a&&a.cur==='USD'?r2(amt*S.meta.fx):amt,com:$('#fcom').value.trim(),c:F.c};
+    const o={id:F.id||nextId(),d,t:F.t,cat:F.cat,acc:accName,amt,pen:a&&a.cur==='USD'?r2(amt*S.meta.fx):amt,com:$('#fcom').value.trim(),c:F.c};if(F.raw)o.raw=F.raw;if(F.inboxId)S.inbox=(S.inbox||[]).filter(x=>x.id!==F.inboxId);
     if(F.id){const i=S.tx.findIndex(x=>x.id===F.id);if(i>=0)S.tx[i]=o;else S.tx.push(o);S.tr=S.tr.filter(x=>x.id!==F.id)}else S.tx.push(o);
     if(F.t==='g'&&!S.catGroup[F.cat])S.catGroup[F.cat]='Otros';
   }
@@ -1030,6 +1032,7 @@ function openLoanAdj(person){
 
 /* ================== respaldo / importación ================== */
 function download(name,text,type){
+  if(typeof NATIVE==='function'&&NATIVE()){const P=nativePlugin();if(P){P.shareFile({name,text,mime:type}).catch(e=>toast('No se pudo compartir: '+e.message));return true}}
   try{const blob=new Blob([text],{type});const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(u);a.remove()},1500);return true}catch(e){return false}
 }
 function backupText(){return JSON.stringify(S)}
@@ -1081,6 +1084,12 @@ document.addEventListener('click',e=>{
   const gl=e.target.closest('[data-goal]');if(gl){openGoal(S.goals.find(x=>x.id===gl.dataset.goal));return}
   const la=e.target.closest('[data-loanadj]');if(la){openLoanAdj(la.dataset.loanadj);return}
   const lp=e.target.closest('[data-loanpay]');if(lp){openTx(null,{t:'i',cat:S.settings.loanInCats[0]||'Emprestamo',com:lp.dataset.loanpay,c:'n'});return}
+  const ib=e.target.closest('[data-inok],[data-inno]');if(ib){const id=ib.dataset.inok||ib.dataset.inno;const it=(S.inbox||[]).find(x=>x.id===id);if(it){if(ib.dataset.inok){saveParsed(it);toast('Guardado')}else{S.inbox=S.inbox.filter(x=>x.id!==id);commit();toast('Descartado')}render()}return}
+  const inb=e.target.closest('[data-inbox]');if(inb){openInbox(inb.dataset.inbox);return}
+  const vl=e.target.closest('[data-val]');if(vl){openVal(vl.dataset.val);return}
+  const np2=e.target.closest('[data-newpos]');if(np2){openPos(np2.dataset.newpos,null);return}
+  const ps=e.target.closest('[data-pos]');if(ps){const p=(S.pos||[]).find(x=>x.id===ps.dataset.pos);if(p)openPos(p.acc,p);return}
+  const te=e.target.closest('[data-tea]');if(te){openTea(te.dataset.tea);return}
   const y=e.target.closest('[data-year]');if(y){UI.year=+y.dataset.year;render();return}
   const mk=e.target.closest('[data-mk]');if(mk){UI.movF.k=mk.dataset.mk;UI.movF.page=1;render();return}
   const nav=e.target.closest('.nav [data-tab]');if(nav){const t=nav.dataset.tab;go(t==='analisis'?(ANAL.includes(UI.lastA)?UI.lastA:'noplan'):t);return}
@@ -1094,6 +1103,13 @@ document.addEventListener('click',e=>{
   else if(act==='addgoal')openGoal(null);
   else if(act==='newloan')openTx(null,{t:'g',cat:S.settings.loanCats[0]||'Préstamo',c:'n'});
   else if(act==='simreg')openTx(null,{t:'g',c:'x',amt:UI.sim?.P||'',com:UI.sim?.name||''});
+  else if(act==='inall'){for(const it of [...(S.inbox||[])])saveParsed(it);render();toast('Movimientos guardados')}
+  else if(act==='capdemo'){$('#cap').value=capDemo()}
+  else if(act==='capread'){const r=captureText($('#cap').value,'pegado');const o=$('#capres');if(!r.ok){o.innerHTML='<div class="verdict warn" style="margin-top:10px">No encontré un monto (S/, PEN o US$) en el texto.</div>';return}
+    if(r.dup){o.innerHTML='<div class="verdict warn" style="margin-top:10px">Ese mensaje ya fue capturado.</div>';return}
+    const it=r.p;o.innerHTML=`<div class="verdict good" style="margin-top:10px">${it.t==='g'?'Gasto':'Ingreso'} de ${money(it.amt)}${it.com?' · '+esc(it.com):''} · ${esc(it.cat)} (${Math.round((it.p||0)*100)}%) · ${esc(it.acc)}${r.saved?' — guardado':''}</div>`;$('#cap').value='';
+    if(!r.saved)openInbox(it.id)}
+  else if(act==='nperm'){const P=nativePlugin();if(P)P.openSettings().catch(()=>{})}
   else if(act==='export')doExport();
   else if(act==='csv')doCSV();
   else if(act==='copyjson'){const txt=backupText();const done=()=>{S.settings.lastBackup=new Date().toISOString();commit();toast('Respaldo copiado. Pégalo en una nota o chat contigo mismo.')};
@@ -1107,10 +1123,187 @@ window.addEventListener('hashchange',()=>{const r=route();if(ANAL.includes(r))UI
 function boot(){
   const src=load();applyTheme();
   if(!location.hash)history.replaceState(null,'','#inicio');
+  if(typeof handleIncoming==='function')handleIncoming();
   render();
+  if(typeof pullNative==='function'){pullNative();document.addEventListener('visibilitychange',()=>{if(!document.hidden)pullNative()})}
   if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
   if(src==='seed'&&!(typeof SEED!=='undefined'&&SEED))setTimeout(()=>{go('respaldo');toast('Importa tu respaldo o tu Excel para empezar')},300);
-  if('serviceWorker' in navigator&&location.protocol.startsWith('http')&&!/claude|claudeusercontent/.test(location.host))navigator.serviceWorker.register('sw.js').catch(()=>{});
+  if('serviceWorker' in navigator&&location.protocol.startsWith('http')&&!/claude|claudeusercontent/.test(location.hostname)&&!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform()))navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
+
+'use strict';
+/* ================== INVERSIONES ================== */
+function ledgerFlows(name){ // flujos de dinero que entran (+) o salen (−) de la cuenta, en su moneda
+  const out=[];const a=acc(name);
+  for(const t of S.tx)if(t.acc===name)out.push({d:t.d,v:t.t==='i'?t.amt:-t.amt,kind:t.t==='i'?(/inter[eé]s|rend|divid/i.test(t.com+' '+t.cat)?'renta':'ingreso'):'gasto',com:t.com||t.cat});
+  for(const r of S.tr){if(r.to===name)out.push({d:r.d,v:r.a2,kind:'aporte',com:'Desde '+r.from});if(r.from===name)out.push({d:r.d,v:-r.a1,kind:'retiro',com:'Hacia '+r.to})}
+  return out.sort((x,y)=>x.d<y.d?-1:1);
+}
+function balAt(name,d){const a=acc(name);let v=a?a.init||0:0;for(const f of ledgerFlows(name))if(f.d<=d)v+=f.v;return v}
+function xirr(cfs){ // cfs: [{d,v}] v<0 = sale de tu bolsillo hacia la inversión
+  if(cfs.length<2)return null;const t0=Date.parse(cfs[0].d);const yrs=c=>(Date.parse(c.d)-t0)/(365.25*864e5);
+  const f=r=>sum(cfs.map(c=>c.v/Math.pow(1+r,yrs(c))));let lo=-0.95,hi=5;const flo=f(lo),fhi=f(hi);if(flo*fhi>0)return null;
+  for(let i=0;i<100;i++){const m=(lo+hi)/2;const fm=f(m);if(Math.abs(fm)<1e-6)return m;if(flo*fm<0)hi=m;else lo=m}return (lo+hi)/2;
+}
+function invInfo(name){
+  const a=acc(name);const fx=fxOf(a);const today=todayStr();
+  const flows=ledgerFlows(name);const ledger=balAt(name,'9999');
+  const pos=(S.pos||[]).filter(p=>p.acc===name);
+  const vals=((S.vals||{})[name]||[]).slice().sort((x,y)=>x.d<y.d?-1:1);
+  let value=ledger,src='saldo',asOf=null;
+  if(pos.length){value=ledger+sum(pos.map(p=>p.qty*((p.price||p.cost)-p.cost)*(p.cur==='USD'&&a.cur!=='USD'?S.meta.fx:1)));src='posiciones';asOf=pos.map(p=>p.date||'').sort().pop()||today}
+  else if(vals.length){const lv=vals[vals.length-1];value=lv.v+(ledger-balAt(name,lv.d));src='valor';asOf=lv.d}
+  else if(a.tea){const lastD=flows.length?flows[flows.length-1].d:today;let v=0;for(const f2 of flows){const yrs=(Date.now()-Date.parse(f2.d))/(365.25*864e5);v+=f2.v*Math.pow(1+a.tea/100,Math.max(0,yrs))}value=Math.max(v,ledger);src='tea';asOf=today}
+  // aportes netos = lo que pusiste menos lo que sacaste (sin contar rentas)
+  const aportes=sum(flows.filter(f2=>f2.kind!=='renta').map(f2=>f2.v))+(a.init||0);
+  const rentas=sum(flows.filter(f2=>f2.kind==='renta').map(f2=>f2.v));
+  const gain=value-aportes;
+  const cfs=flows.filter(f2=>f2.kind!=='renta').map(f2=>({d:f2.d,v:-f2.v}));if(a.init&&flows.length)cfs.unshift({d:flows[0].d,v:-a.init});cfs.push({d:today,v:value});
+  const irr=Math.abs(aportes)>1?xirr(cfs):null;
+  const first=flows.find(f2=>f2.v>0);
+  return{name,a,fx,value,valuePEN:value*fx,ledger,aportes,aportesPEN:aportes*fx,gain,gainPEN:gain*fx,pct:aportes>0?gain/aportes:0,irr,src,asOf,pos,vals,flows,rentas,since:first?first.d:null};
+}
+function invAccounts(){return S.accounts.filter(a=>(a.type==='inversion'||a.type==='ahorro')&&!a.exclude)}
+function vInvest(){
+  const list=invAccounts().map(a=>invInfo(a.name)).filter(i=>Math.abs(i.value)>0.5);
+  const tot=sum(list.map(i=>i.valuePEN)),ap=sum(list.map(i=>i.aportesPEN)),g=tot-ap;
+  const neg=(S.tx||[]).filter(t=>t.cat==='Inversiones');const byY={};for(const t of neg){const y=t.d.slice(0,4);byY[y]=byY[y]||{g:0,i:0};if(t.t==='g')byY[y].g+=penOf(t);else byY[y].i+=penOf(t)}
+  // evolución de aportes acumulados (todas las inversiones)
+  const allF=list.flatMap(i=>i.flows.filter(f=>f.kind!=='renta').map(f=>({d:f.d,v:f.v*i.fx}))).sort((a,b)=>a.d<b.d?-1:1);
+  const months=[];let run=sum(list.map(i=>(i.a.init||0)*i.fx));const ser=[];
+  if(allF.length){let d=new Date(allF[0].d.slice(0,7)+'-01T12:00');const end=new Date();let k=0;while(d<=end){const key=ymd(new Date(d.getFullYear(),d.getMonth()+1,0));while(k<allF.length&&allF[k].d<=key){run+=allF[k].v;k++}months.push(MES[d.getMonth()]+(d.getMonth()===0?' '+String(d.getFullYear()).slice(2):''));ser.push(r2(run));d.setMonth(d.getMonth()+1)}}
+  const lbl=months.slice(-18),s1=ser.slice(-18);
+  const row=i=>{const stale=i.src==='saldo'||(i.asOf&&(Date.now()-Date.parse(i.asOf))/864e5>30);
+    return `<div class="card"><div class="row"><div class="ic" style="width:36px;height:36px;border-radius:11px;display:grid;place-items:center;color:#fff;font-weight:750;font-size:12px;background:${hashColor(i.name)}">${esc(initials(i.name))}</div><div style="flex:1;min-width:0"><b>${esc(i.name)}</b><div class="small muted">${TYPES[i.a.type]}${i.since?' · desde '+new Date(i.since+'T12:00').toLocaleDateString('es-PE',{month:'short',year:'numeric'}):''}</div></div><div style="text-align:right"><b class="num">${money0(i.valuePEN)}</b><div class="small num ${i.gain>=0?'pos':'neg'}">${signed(i.gainPEN)} (${(i.pct*100).toFixed(1)}%)</div></div></div>
+     <div class="grid3" style="margin-top:10px"><div class="kpi"><div class="k">Aportaste (neto)</div><div class="v">${money0(i.aportesPEN)}</div></div><div class="kpi"><div class="k">Rentabilidad anual</div><div class="v ${i.irr==null?'':i.irr>=0?'pos':'neg'}">${i.irr==null?'—':(i.irr*100).toFixed(1)+'%'}</div></div><div class="kpi"><div class="k">${i.src==='posiciones'?'Según tus acciones':i.src==='valor'?'Valor anotado':i.src==='tea'?'Estimado con TEA':'Sin valor actual'}</div><div class="v small">${i.asOf?new Date(i.asOf+'T12:00').toLocaleDateString('es-PE',{day:'numeric',month:'short'}):'—'}</div></div></div>
+     ${i.pos.length?`<div class="scrollx" style="margin-top:10px"><table class="tbl"><tr><th>Acción</th><th class="r">Cant.</th><th class="r">Compra</th><th class="r">Actual</th><th class="r">Resultado</th></tr>${i.pos.map(p=>{const res=(p.price-p.cost)*p.qty;const pc=p.cost?(p.price/p.cost-1):0;return `<tr data-pos="${p.id}" style="cursor:pointer"><td><b>${esc(p.ticker)}</b></td><td class="r num">${p.qty}</td><td class="r num">${p.cost}</td><td class="r num">${p.price}</td><td class="r num ${res>=0?'pos':'neg'}">${res>=0?'+':''}${res.toFixed(2)} ${p.cur==='USD'?'US$':'S/'} (${(pc*100).toFixed(1)}%)</td></tr>`}).join('')}</table></div>`:''}
+     ${stale?`<p class="note" style="margin-top:8px;color:var(--warn)">${i.src==='saldo'?'Solo sé cuánto aportaste. Anota el valor actual para medir si ganas o pierdes.':'El valor tiene más de 30 días. Actualízalo para un análisis real.'}</p>`:''}
+     <div class="row" style="margin-top:10px"><button class="btn sm" data-val="${esc(i.name)}">Anotar valor actual</button>${i.a.type==='inversion'?`<button class="btn sec sm" data-newpos="${esc(i.name)}">Agregar acción</button>`:`<button class="btn sec sm" data-tea="${esc(i.name)}">Tasa (TEA)</button>`}</div></div>`};
+  return `<div class="stack">
+   <div class="grid3"><div class="kpi ac"><div class="k">Valor total</div><div class="v">${money0(tot)}</div></div><div class="kpi"><div class="k">Aportado</div><div class="v">${money0(ap)}</div></div><div class="kpi ${g>=0?'ac':'np'}"><div class="k">Ganancia</div><div class="v ${g>=0?'pos':'neg'}">${signed(g)}</div></div></div>
+   ${ser.length>1?`<section class="card"><h2>Lo que has aportado a tus inversiones</h2>${lineChart({labels:lbl,series:[{v:s1,color:'var(--accent)',label:'Aportes acumulados',fill:true}],aria:'Aportes acumulados'})}<p class="note">Hoy valen ${money0(tot)} (${tot>=ap?'+':''}${ap?((tot/ap-1)*100).toFixed(1):0}% sobre lo aportado).</p></section>`:''}
+   ${list.map(row).join('')}
+   ${Object.keys(byY).length?`<section class="card"><h2>Negocios pequeños (categoría Inversiones)</h2><table class="tbl"><tr><th>Año</th><th class="r">Invertiste</th><th class="r">Recuperaste</th><th class="r">Resultado</th></tr>${Object.entries(byY).sort().map(([y,v])=>`<tr><td>${y}</td><td class="r num">${money0(v.g)}</td><td class="r num">${money0(v.i)}</td><td class="r num ${v.i-v.g>=0?'pos':'neg'}">${signed(v.i-v.g)}</td></tr>`).join('')}</table><p class="note" style="margin-top:6px">Ej. flores y regalos del 14 de febrero.</p></section>`:''}
+   <p class="note">La app no se conecta a la bolsa (funciona sin internet). Anota el precio de tus acciones o el valor de tu cuenta cuando lo revises y la app calcula ganancia, rentabilidad anual (TIR) y te alerta si algo cae.</p></div>`;
+}
+function openVal(name){
+  const i=invInfo(name);const a=acc(name);
+  openSheet(`<h2>Valor actual de ${esc(name)}</h2><div class="stack"><p class="note">Mira cuánto vale hoy en tu app de inversiones o banco y escríbelo. Aportado neto: ${money(i.aportes*i.fx)}.</p>
+   <label class="field"><span>Valor hoy (${a.cur==='USD'?'US$':'S/'})</span><input id="vv" class="inp" inputmode="decimal" value="${r2(i.value)}"></label>
+   <label class="field"><span>Fecha</span><input id="vd" type="date" class="inp" value="${todayStr()}"></label>
+   ${i.vals.length?`<details><summary class="small muted">Historial (${i.vals.length})</summary>${i.vals.slice().reverse().map(v=>`<div class="row small"><span class="muted">${v.d}</span><span class="sp"></span><span class="num">${money(v.v)}</span></div>`).join('')}</details>`:''}
+   <button class="btn" id="vok">Guardar</button></div>`,s=>{$('#vok',s).onclick=()=>{const v=parseFloat($('#vv',s).value.replace(',','.'));if(isNaN(v)){toast('Escribe un número');return}S.vals=S.vals||{};(S.vals[name]=S.vals[name]||[]).push({d:$('#vd',s).value||todayStr(),v});commit();closeSheet();render();toast('Valor guardado')}});
+}
+function openPos(name,p){
+  const it=p||{id:'p'+Date.now(),acc:name,ticker:'',qty:'',cost:'',price:'',cur:'USD',date:todayStr()};
+  openSheet(`<h2>${p?'Editar acción':'Agregar acción'}</h2><div class="stack">
+   <label class="field"><span>Ticker o nombre</span><input id="pt" class="inp" value="${esc(it.ticker)}" placeholder="Ej. VOO, BAP, SPY"></label>
+   <div class="grid2"><label class="field"><span>Cantidad</span><input id="pq" class="inp" inputmode="decimal" value="${it.qty}"></label><label class="field"><span>Moneda</span><select id="pc" class="inp"><option ${it.cur==='USD'?'selected':''}>USD</option><option ${it.cur==='PEN'?'selected':''}>PEN</option></select></label></div>
+   <div class="grid2"><label class="field"><span>Precio de compra (promedio)</span><input id="pk" class="inp" inputmode="decimal" value="${it.cost}"></label><label class="field"><span>Precio actual</span><input id="pp" class="inp" inputmode="decimal" value="${it.price}"></label></div>
+   <label class="field"><span>Alerta si cae más de (%)</span><input id="pa" class="inp" inputmode="decimal" value="${it.alert??10}"></label>
+   <div class="row"><button class="btn" id="pok" style="flex:2">Guardar</button>${p?'<button class="btn sec" id="pdel" style="flex:1">Eliminar</button>':''}</div></div>`,s=>{
+    $('#pok',s).onclick=()=>{const n=x=>parseFloat(String($(x,s).value).replace(',','.'));const o={...it,ticker:$('#pt',s).value.trim().toUpperCase(),qty:n('#pq'),cost:n('#pk'),price:n('#pp')||n('#pk'),cur:$('#pc',s).value,alert:n('#pa')||10,prevPrice:p&&p.price!==n('#pp')?p.price:it.prevPrice,date:todayStr()};
+      if(!o.ticker||!(o.qty>0)||!(o.cost>0)){toast('Completa ticker, cantidad y precio de compra');return}S.pos=S.pos||[];const i=S.pos.findIndex(x=>x.id===it.id);if(i>=0)S.pos[i]=o;else S.pos.push(o);commit();closeSheet();render();toast('Acción guardada')};
+    if(p)$('#pdel',s).onclick=()=>{S.pos=S.pos.filter(x=>x.id!==it.id);commit();closeSheet();render()};
+  });
+}
+function openTea(name){const a=acc(name);openSheet(`<h2>Tasa de ${esc(name)}</h2><div class="stack"><label class="field"><span>Tasa efectiva anual (TEA %)</span><input id="tt" class="inp" inputmode="decimal" value="${a.tea||''}" placeholder="Ej. 5.5"></label><p class="note">Con la TEA la app estima los intereses ganados mientras no anotes el valor real.</p><button class="btn" id="tok">Guardar</button></div>`,s=>{$('#tok',s).onclick=()=>{a.tea=parseFloat($('#tt',s).value)||0;commit();closeSheet();render()}})}
+function investInsights(){
+  const out=[];
+  for(const a of invAccounts()){const i=invInfo(a.name);if(Math.abs(i.value)<1)continue;
+    if(i.src==='saldo'&&a.type==='inversion')out.push({lv:'info',w:52,t:'¿Cuánto valen hoy tus '+a.name+'?',p:'Aportaste '+money0(i.aportesPEN)+'. Anota su valor actual para saber si ganas o pierdes.',go:'inversiones'});
+    else if(i.asOf&&(Date.now()-Date.parse(i.asOf))/864e5>30&&a.type==='inversion')out.push({lv:'info',w:40,t:'Actualiza el valor de '+a.name,p:'Tu último dato es del '+i.asOf+'.',go:'inversiones'});
+    if(i.src!=='saldo'&&i.pct<-0.05)out.push({lv:'bad',w:78,t:a.name+' pierde '+Math.abs(i.pct*100).toFixed(1)+'%',p:'Valor '+money0(i.valuePEN)+' vs '+money0(i.aportesPEN)+' aportado.',go:'inversiones'});
+    else if(i.src!=='saldo'&&i.pct>0.1)out.push({lv:'good',w:38,t:a.name+' gana '+(i.pct*100).toFixed(1)+'%',p:'Ganancia de '+money0(i.gainPEN)+(i.irr!=null?' · '+(i.irr*100).toFixed(1)+'% anual':'')+'.',go:'inversiones'});}
+  for(const p of S.pos||[]){const pc=p.price/p.cost-1;if(pc<=-(p.alert||10)/100)out.push({lv:'bad',w:82,t:p.ticker+' cayó '+Math.abs(pc*100).toFixed(1)+'%',p:'Compraste a '+p.cost+' y ahora está a '+p.price+'. Superó tu alerta de −'+(p.alert||10)+'%.',go:'inversiones'})}
+  return out;
+}
+
+/* ================== CAPTURA DE PAGOS (notificaciones / SMS) ================== */
+const MERCHANTS=[[/grifo|primax|repsol|petroperu|pecsa|gasolin|combustible/,['Moto','Transporte']],[/rappi|pedidos ?ya|didi food|kfc|bembos|mcdonald|burger|popeyes|chifa|polleria|restaurant|cevicheria|cafe|starbucks|norky|pardos|menu|almuerzo/,['Comida','Yo']],[/pizza|papa john|dominos/,['Pizza','Comida']],[/hamburg/,['Hamburguesa','Comida']],[/plaza vea|tottus|metro|wong|mass|tambo|oxxo|makro|mercado|minimarket|bodega|vivanda/,['Yo','Otros']],[/inkafarma|mifarma|botica|farmacia|clinica/,['Yo','Otros']],[/claro|movistar|entel|bitel/,['Celular','Linea celular 📱']],[/enel|luz del sur|electro|hidrandina|enosa/,['Luz']],[/netflix|spotify|claude|openai|chatgpt|google|apple|icloud|adobe|microsoft|steam/,['Todo informática','Adobe']],[/uber|cabify|indriver|indrive|taxi|beat|bus|cruz del sur|oltursa|peaje/,['Transporte','Moto']],[/cineplanet|cinemark|cine|discoteca|bar |karaoke/,['Salidas','Yo']],[/saga|falabella|ripley|oechsle|zara|h&m|bata|adidas|nike/,['Ropa y calzado']],[/pacifico|rimac|mapfre|seguro/,['Seguro de vida']]];
+function merchantCat(text){const n=norm(text);const cats=new Set(categoriesOf('g'));for(const[re,opts]of MERCHANTS)if(re.test(n)){const c=opts.find(o=>cats.has(o));if(c)return c}return null}
+const ACC_HINTS=[[/yape|bcp|credito\s*bcp/i,'Cuenta BCP'],[/bbva|plin/i,'Cuenta BBVA'],[/interbank|ibk/i,'Cuenta Interbank'],[/o!?h|oh pay|ohpay/i,'O!h pay'],[/ripley/i,'Ripley'],[/prex/i,'Prex soles'],[/agora|ágora/i,'Ahorro Agora']];
+function parseBankText(raw){
+  const txt=String(raw||'').replace(/\s+/g,' ').trim();if(!txt)return null;
+  const m=txt.match(/(S\/\.?|PEN|US\$|USD|\$)\s?(\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)/i);
+  if(!m)return null;
+  let n=m[2];if(/[.,]\d{1,2}$/.test(n)){const dec=n.slice(-3).replace(/^[.,]/,'');n=n.slice(0,n.search(/[.,]\d{1,2}$/)).replace(/[.,]/g,'')+'.'+dec}else n=n.replace(/[.,]/g,'');
+  const amt=parseFloat(n);if(!(amt>0))return null;
+  const usd=/US\$|USD|^\$/i.test(m[1]);
+  const low=norm(txt);
+  const isIn=/(recibiste|te (yape|envi|transfir|deposit|pag)|te yapearon|abono|deposito|ingreso|reembolso|devolucion|te llego|acreditad|recibio)/.test(low)&&!/(yapeaste|enviaste|pagaste|compra|consumo|retiro|transferiste)/.test(low);
+  const t=isIn?'i':'g';
+  let who='';
+  const pats=t==='i'?[/(?:de|desde)\s+([A-ZÁÉÍÓÚÑ][\wÁÉÍÓÚÑáéíóúñ.&'-]*(?:\s+[A-ZÁÉÍÓÚÑ][\wÁÉÍÓÚÑáéíóúñ.&'-]*){0,3})/,/([A-ZÁÉÍÓÚÑ][\wáéíóúñ.]*(?:\s+[A-ZÁÉÍÓÚÑ][\wáéíóúñ.]*){0,3})\s+te\s+(?:envi|yape|transf|pag|deposit)/]
+    :[/\s(?:en|a)\s+([A-Z0-9ÁÉÍÓÚÑ*][\w0-9ÁÉÍÓÚÑáéíóúñ.&*'-]*(?:\s+[A-Z0-9ÁÉÍÓÚÑ*][\w0-9ÁÉÍÓÚÑáéíóúñ.&*'-]*){0,3})/,/(?:en|a)\s+([\wáéíóúñ.&*'-]+(?:\s+[\wáéíóúñ.&*'-]+){0,2})/i];
+  for(const p of pats){const mm=txt.slice(m.index+m[0].length).match(p)||txt.match(p);if(mm){who=mm[1].replace(/\s(con|tu|su|por|desde|via|vía|hoy|el día)\b.*$/,'').trim();if(who&&!/^(s\/|pen|tu|la|el)$/i.test(who))break}}
+  let account=null;for(const[re,name]of ACC_HINTS)if(re.test(txt)&&acc(name)){account=name;break}
+  if(usd){const u=S.accounts.find(a=>a.cur==='USD'&&a.type==='liquido');if(u)account=u.name}
+  let d=todayStr();const dm=txt.match(/\b(\d{1,2})[\/-](\d{1,2})(?:[\/-](\d{2,4}))?\b/);if(dm){const dd=+dm[1],mo=+dm[2];let yy=dm[3]?+dm[3]:new Date().getFullYear();if(yy<100)yy+=2000;if(dd>=1&&dd<=31&&mo>=1&&mo<=12){const c=yy+'-'+pad(mo)+'-'+pad(dd);if(c<=todayStr())d=c}}
+  const com=who?who.replace(/\*+/g,'').replace(/\s+/g,' ').trim().replace(/^./,c=>c.toUpperCase()).slice(0,40):'';
+  const pred=AI.predictCat(t,com||txt,amt,account||'');
+  let cat=pred[0]?.cat||'Otros';let conf=pred[0]?.p||0;
+  if(t==='g'){const kb=merchantCat(com+' '+txt);if(kb&&!(conf>0.7&&pred[0].cat!==kb)){cat=kb;conf=Math.max(conf,0.75)}}
+  const cl=AI.suggestClase(t,cat,amt);
+  const ty=AI.typical(t,cat,com);
+  return{t,amt,usd,com,acc:account||ty.acc||S.accounts[0]?.name,d,cat,p:conf,c:cl.c,raw:txt,accSure:!!account};
+}
+function captureText(raw,source){
+  const p=parseBankText(raw);if(!p)return {ok:false};
+  S.inbox=S.inbox||[];
+  const k=norm(p.raw);
+  if(S.inbox.some(x=>norm(x.raw)===k)||S.tx.some(t=>t.raw&&norm(t.raw)===k))return {ok:true,dup:true,p};
+  // ¿ya está registrado a mano? mismo día, mismo monto y tipo
+  const same=S.tx.find(t=>t.d===p.d&&t.t===p.t&&Math.abs(t.amt-p.amt)<0.01);
+  const item={id:'in'+Date.now()+Math.random().toString(36).slice(2,6),...p,src:source||'texto',at:new Date().toISOString(),maybeDup:same?same.id:null};
+  if(S.settings.autoSave&&p.p>=0.55&&p.accSure&&!same){saveParsed(item,true);return {ok:true,saved:true,p:item}}
+  S.inbox.push(item);commit();return {ok:true,p:item};
+}
+function saveParsed(it,auto){
+  const a=acc(it.acc);const o={id:nextId(),d:it.d,t:it.t,cat:it.cat,acc:it.acc,amt:it.amt,pen:a&&a.cur==='USD'?r2(it.amt*S.meta.fx):it.amt,com:it.com,c:it.c,raw:it.raw,auto:true};
+  S.tx.push(o);if(it.t==='g'&&!S.catGroup[it.cat])S.catGroup[it.cat]='Otros';S.inbox=(S.inbox||[]).filter(x=>x.id!==it.id);commit();if(auto)toast('Registrado: '+(it.t==='g'?'−':'+')+money(it.amt)+' '+it.cat);return o;
+}
+function inboxCard(){
+  const l=S.inbox||[];if(!l.length)return '';
+  return `<section class="card" style="border:2px solid var(--accent)"><div class="row"><h2 style="margin:0">Por confirmar (${l.length})</h2><span class="sp"></span>${l.length>1?'<button class="btn sm" data-act="inall">Confirmar todo</button>':''}</div>
+   <div class="list">${l.map(it=>`<div class="li" data-inbox="${it.id}"><div class="ic" style="background:${hashColor(it.cat)}">${esc(initials(it.cat))}</div><div class="tx"><div class="t1">${esc(it.com||it.cat)}</div><div class="t2">${esc(it.cat)} · ${esc(it.acc)} · ${it.d.slice(5).split('-').reverse().join('/')}${it.maybeDup?' · <span class="pill warn">¿repetido?</span>':''}${it.c==='x'?' <span class="pill np">No plan.</span>':''}</div></div><div class="amt"><div class="num ${it.t==='i'?'pos':''}">${it.t==='i'?'+':'−'}${money(it.amt)}</div><div class="row" style="justify-content:flex-end;gap:4px;margin-top:4px"><button class="btn sm" data-inok="${it.id}" style="padding:4px 9px">✔</button><button class="btn sec sm" data-inno="${it.id}" style="padding:4px 9px">✕</button></div></div></div>`).join('')}</div>
+   <p class="note">Detectados desde tus notificaciones o mensajes. Toca uno para corregirlo antes de guardarlo.</p></section>`;
+}
+const NATIVE=()=>window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform();
+let BankNotif=null;
+function nativePlugin(){if(!BankNotif&&NATIVE()&&window.Capacitor.registerPlugin)BankNotif=window.Capacitor.registerPlugin('BankNotif');return BankNotif}
+async function pullNative(){
+  const P=nativePlugin();if(!P)return;
+  try{const r=await P.getPending();const items=(r&&r.items)||[];let n=0,s=0;for(const it of items){const res=captureText([it.title,it.text].filter(Boolean).join('. '),it.app||'notificación');if(res.ok&&!res.dup){n++;if(res.saved)s++}}
+    if(n){C=null;render();toast(s?s+' movimientos registrados automáticamente'+(n>s?' y '+(n-s)+' por confirmar':''):n+' movimientos por confirmar')}}catch(e){console.warn(e)}
+}
+async function nativeStatus(){const P=nativePlugin();if(!P)return null;try{const r=await P.isEnabled();return !!r.enabled}catch(e){return null}}
+function vCapture(){
+  const native=NATIVE();
+  const url=location.href.split('#')[0].split('?')[0];
+  return `<div class="stack">
+   ${native?`<section class="card"><h2>Lectura automática de notificaciones</h2><div id="nstat" class="verdict warn">Revisando permiso…</div><p class="note" style="margin-top:8px">Cuando Yape, BCP, BBVA, Interbank, Plin o un SMS de tu banco muestre un pago o un abono, la app lo guarda. Al abrirla te pide confirmarlo o lo registra sola si activas el guardado automático.</p><button class="btn" style="margin-top:10px" data-act="nperm">Dar permiso de notificaciones</button></section>`:''}
+   <section class="card"><h2>Pegar o compartir un mensaje</h2><p class="note">Copia la notificación, el SMS o el voucher de Yape/Plin y pégalo aquí. La IA saca el monto, el comercio o la persona, la cuenta y la categoría.</p>
+    <textarea id="cap" class="inp" style="min-height:90px;font-family:inherit;font-size:14px;margin-top:8px" placeholder="Ej. Yapeaste S/ 25.00 a Juan Perez"></textarea>
+    <div class="row" style="margin-top:8px"><button class="btn" data-act="capread">Leer mensaje</button><button class="btn sec" data-act="capdemo">Probar un ejemplo</button></div><div id="capres"></div></section>
+   <section class="card"><h2>Guardado automático</h2><label class="row"><input type="checkbox" id="autosave" ${S.settings.autoSave?'checked':''}> <span>Guardar sin preguntar cuando la IA esté segura de la cuenta y la categoría</span></label><p class="note" style="margin-top:6px">Si lo desactivas, todo queda en "Por confirmar" en Inicio.</p></section>
+   ${native?'':`<section class="card"><h2>Automático en Android sin la APK (MacroDroid)</h2><ol class="small" style="padding-left:18px;line-height:1.6;margin:0">
+    <li>Instala <b>MacroDroid</b> desde Play Store.</li><li>Disparador: <b>Notificación recibida</b> → elige Yape, BCP, BBVA, Interbank (o <b>SMS recibido</b>) → que contenga <code>S/</code>.</li>
+    <li>Acción: <b>Abrir sitio web</b> con: <code style="word-break:break-all">${esc(url)}?text=[not_title] [notification]</code></li></ol><p class="note" style="margin-top:6px">Cada pago abrirá la app con el movimiento listo. En iPhone usa Atajos → Automatización → Mensaje.</p></section>`}
+  </div>`;
+}
+AFTER.captura=async()=>{
+  const a=$('#autosave');if(a)a.addEventListener('change',()=>{S.settings.autoSave=a.checked;commit();toast(a.checked?'Guardado automático activado':'Todo irá a "Por confirmar"')});
+  const st=$('#nstat');if(st){const on=await nativeStatus();st.className='verdict '+(on?'good':'warn');st.textContent=on?'Activo: la app está escuchando tus notificaciones de pagos.':'Falta el permiso. Tócalo abajo y activa "Finanzas Yan Poll".'}
+};
+function capDemo(){const ex=['Yapeaste S/ 25.00 a Juan Perez','Realizaste un consumo de S/ 45.90 con tu Tarjeta de Débito BCP en PLAZA VEA','Te yapearon S/ 50.00! Omar Rojas te envió un pago','BBVA: Compra por PEN 35.00 en RAPPI con tu tarjeta *1234','Recibiste S/ 120.00 de Maria Lopez vía Plin'];return ex[Math.floor(Math.random()*ex.length)]}
+function handleIncoming(){
+  const q=new URLSearchParams(location.search);const text=[q.get('title'),q.get('text'),q.get('url')].filter(Boolean).join('. ');
+  if(!text)return;
+  history.replaceState(null,'',location.pathname+'#inicio');
+  const r=captureText(text,'compartido');
+  setTimeout(()=>{if(!r.ok)toast('No encontré un monto en el mensaje');else if(r.dup)toast('Ese movimiento ya estaba capturado');else if(r.saved)toast('Registrado: '+money(r.p.amt)+' en '+r.p.cat);else{const it=(S.inbox||[]).slice(-1)[0];if(it)openInbox(it.id)}},300);
+}
+function openInbox(id){const it=(S.inbox||[]).find(x=>x.id===id);if(!it)return;openTx(null,{t:it.t,amt:it.amt,cat:it.cat,com:it.com,acc:it.acc,d:it.d,c:it.c,inboxId:it.id,raw:it.raw})}
 
 document.querySelectorAll("[data-ic]").forEach(e=>e.outerHTML=I[e.dataset.ic]);boot();</script></body></html>

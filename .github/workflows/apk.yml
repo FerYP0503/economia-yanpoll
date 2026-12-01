@@ -1,0 +1,54 @@
+name: Construir APK
+on:
+  push:
+    branches: [main]
+    paths: ['finanzas/**', 'apk/**', '.github/workflows/apk.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - name: Preparar app web
+        working-directory: apk
+        run: |
+          npm ci
+          cp ../finanzas/index.html www/index.html
+          npx cap sync android
+      - name: Llave de firma
+        working-directory: apk/android/app
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE }}
+          KP: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > finanzas.keystore
+            echo "KEYSTORE_PASSWORD=$KP" >> $GITHUB_ENV
+          else
+            echo "::warning::Sin secreto ANDROID_KEYSTORE: se usa una llave temporal (para actualizar habrá que reinstalar)."
+            P=$(openssl rand -hex 16)
+            keytool -genkeypair -keystore finanzas.keystore -alias finanzas -keyalg RSA -keysize 2048 -validity 10000 -storepass $P -keypass $P -dname "CN=Finanzas Yan Poll, C=PE"
+            echo "KEYSTORE_PASSWORD=$P" >> $GITHUB_ENV
+          fi
+      - name: Compilar APK
+        working-directory: apk/android
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk ../../FinanzasYanPoll.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: FinanzasYanPoll-apk, path: FinanzasYanPoll.apk }
+      - name: Publicar en Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete apk -y --cleanup-tag || true
+          gh release create apk FinanzasYanPoll.apk --title "Finanzas Yan Poll (Android) #${{ github.run_number }}" --notes "Descarga FinanzasYanPoll.apk en tu celular e instálala. Tus datos no están aquí: se cargan con tu archivo de respaldo."

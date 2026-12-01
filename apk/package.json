@@ -1,0 +1,8 @@
+{
+  "name": "finanzas-yanpoll-apk",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": { "sync": "cp ../finanzas/index.html www/index.html && npx cap sync android" },
+  "dependencies": { "@capacitor/android": "6.1.2", "@capacitor/core": "6.1.2" },
+  "devDependencies": { "@capacitor/cli": "6.1.2" }
+}
