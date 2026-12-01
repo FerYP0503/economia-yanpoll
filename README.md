@@ -1,5 +1,7 @@
 # Economía Yan Poll
 
+> **Nueva versión con IA local:** `https://feryp0503.github.io/economia-yanpoll/finanzas/` (carpeta `finanzas/`). Categoriza sola, sugiere comentarios, separa lo no planificado ("a cuánto llegué vs a cuánto hubiese llegado"), proyecta el cierre de año e importa el Excel de tu app de gastos. Se instala igual que abajo y sus datos se cargan con `datos_iniciales.json` (no está en este repositorio).
+
 App de finanzas personales para celular que funciona **sin internet**: cuentas, movimientos, presupuestos, préstamos por cobrar, metas y alertas automáticas.
 
 Este repositorio solo contiene el código de la app. **No incluye datos personales**: los datos se guardan únicamente en el celular donde instales la app y se cargan con un archivo de respaldo (`.json`).
