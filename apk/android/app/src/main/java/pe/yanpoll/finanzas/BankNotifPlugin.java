@@ -13,6 +13,11 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
+import com.getcapacitor.PermissionState;
+import android.speech.RecognitionListener;
+import android.speech.SpeechRecognizer;
 import com.getcapacitor.annotation.ActivityCallback;
 import androidx.activity.result.ActivityResult;
 import android.app.Activity;
@@ -20,6 +25,7 @@ import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.database.Cursor;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.speech.RecognizerIntent;
@@ -38,7 +44,7 @@ import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
 import org.json.JSONArray;
 
-@CapacitorPlugin(name = "BankNotif")
+@CapacitorPlugin(name = "BankNotif", permissions = { @Permission(alias = "mic", strings = { android.Manifest.permission.RECORD_AUDIO }) })
 public class BankNotifPlugin extends Plugin {
 
     @PluginMethod
@@ -290,25 +296,97 @@ public class BankNotifPlugin extends Plugin {
     }
 
     /* ---------- voz ---------- */
-    @PluginMethod
-    public void listen(PluginCall call) {
+    // 1) ventana de dictado de Google; 2) si no existe o falla, reconocedor dentro de la app (pide micrófono).
+    private Intent speechIntent(String prompt) {
         Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-PE");
-        i.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true);
-        i.putExtra(RecognizerIntent.EXTRA_PROMPT, call.getString("prompt", "Di tu gasto"));
-        try { startActivityForResult(call, i, "onListen"); }
-        catch (Exception e) { call.reject("Tu celular no tiene dictado por voz instalado"); }
+        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "es-PE");
+        i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5);
+        if (prompt != null) i.putExtra(RecognizerIntent.EXTRA_PROMPT, prompt);
+        return i;
+    }
+
+    private long listenAt = 0;
+
+    @PluginMethod
+    public void listen(PluginCall call) {
+        Intent i = speechIntent(call.getString("prompt", "Di tu movimiento"));
+        boolean hasUi = i.resolveActivity(getContext().getPackageManager()) != null;
+        if (hasUi) {
+            try { listenAt = System.currentTimeMillis(); startActivityForResult(call, i, "onListen"); return; } catch (Exception ignored) { }
+        }
+        listenInApp(call);
     }
 
     @ActivityCallback
     private void onListen(PluginCall call, ActivityResult result) {
         if (call == null) return;
-        if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null) { call.reject("cancelado"); return; }
-        ArrayList<String> r = result.getData().getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+        if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null) {
+            ArrayList<String> r = result.getData().getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+            if (r != null && !r.isEmpty()) { resolveTexts(call, r); return; }
+        }
+        boolean quick = System.currentTimeMillis() - listenAt < 1500; // se cerró solo: el dictado de Google no funciona aquí
+        if (result.getResultCode() == Activity.RESULT_CANCELED && result.getData() == null && !quick) { call.reject("cancelado"); return; }
+        listenInApp(call);
+    }
+
+    private void resolveTexts(PluginCall call, java.util.List<String> r) {
         JSObject ret = new JSObject();
-        ret.put("text", r != null && !r.isEmpty() ? r.get(0) : "");
+        ret.put("text", r.get(0));
+        ret.put("texts", new JSArray(r));
         call.resolve(ret);
+    }
+
+    private void listenInApp(PluginCall call) {
+        if (!SpeechRecognizer.isRecognitionAvailable(getContext())) {
+            call.reject("Tu celular no tiene reconocimiento de voz. Instala o actualiza la app de Google y en Ajustes → Google → Voz descarga Español.");
+            return;
+        }
+        if (getPermissionState("mic") != PermissionState.GRANTED) { requestPermissionForAlias("mic", call, "micGranted"); return; }
+        startRecognizer(call);
+    }
+
+    @PermissionCallback
+    private void micGranted(PluginCall call) {
+        if (getPermissionState("mic") == PermissionState.GRANTED) startRecognizer(call);
+        else call.reject("Necesito permiso de micrófono para escucharte");
+    }
+
+    private void startRecognizer(final PluginCall call) {
+        final Activity act = getActivity();
+        if (act == null) { call.reject("Sin pantalla"); return; }
+        act.runOnUiThread(() -> {
+            try {
+                final SpeechRecognizer sr = SpeechRecognizer.createSpeechRecognizer(act);
+                final boolean[] done = {false};
+                sr.setRecognitionListener(new RecognitionListener() {
+                    @Override public void onResults(Bundle b) {
+                        if (done[0]) return; done[0] = true;
+                        ArrayList<String> r = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                        sr.destroy();
+                        if (r == null || r.isEmpty()) call.reject("No te escuché"); else resolveTexts(call, r);
+                    }
+                    @Override public void onError(int e) {
+                        if (done[0]) return; done[0] = true;
+                        sr.destroy();
+                        String m = e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ? "No te escuché, intenta de nuevo"
+                            : e == SpeechRecognizer.ERROR_NETWORK || e == SpeechRecognizer.ERROR_NETWORK_TIMEOUT ? "Sin internet: descarga Español en Ajustes → Google → Voz → Reconocimiento sin conexión"
+                            : e == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ? "Falta permiso de micrófono"
+                            : "Error de voz (" + e + ")";
+                        call.reject(m);
+                    }
+                    @Override public void onReadyForSpeech(Bundle b) { }
+                    @Override public void onBeginningOfSpeech() { }
+                    @Override public void onRmsChanged(float v) { }
+                    @Override public void onBufferReceived(byte[] b) { }
+                    @Override public void onEndOfSpeech() { }
+                    @Override public void onPartialResults(Bundle b) { }
+                    @Override public void onEvent(int t, Bundle b) { }
+                });
+                sr.startListening(speechIntent(null));
+            } catch (Exception ex) { call.reject("Error de voz: " + ex.getMessage()); }
+        });
     }
 
     /* ---------- foto del voucher + lectura de texto sin internet ---------- */

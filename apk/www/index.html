@@ -197,6 +197,9 @@ body.priv :is(.num,.big,.kpi .v,.amt):active{filter:none}
 .cal-d .dots{display:flex;gap:2px;margin-top:auto}.cal-d .dots i{width:6px;height:6px;border-radius:50%}
 .cal-d.today{outline:2px solid var(--accent)}.cal-d.sel{background:var(--accent-soft)}
 .cal-leg{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:10px;font-size:11px;color:var(--muted)}.cal-leg i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px}
+#vlisten{position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.45);display:grid;place-items:center;padding:24px}
+#vlisten .vl-in{background:var(--surface);color:var(--ink);border-radius:20px;padding:22px;text-align:center;max-width:320px}
+#vlisten .vl-mic{font-size:40px;animation:m-hop 1s ease-in-out infinite}
 </style>
 <style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:0}</style></head><body><div class="app"><main id="view"><p style="padding:24px">Cargando…</p></main></div><nav class="nav" aria-label="Secciones"><div class="in">
 <button data-tab="inicio" data-go="inicio"><span style="display:contents" data-ic="home"></span><span>Inicio</span></button>
@@ -1207,7 +1210,7 @@ function waterfall(steps){
 }
 
 /* ================== app shell ================== */
-const UI={atab:'noplan',bm:null,movF:{q:'',m:'',k:'all',page:1},year:null,showAllCats:false};
+const UI={atab:'noplan',bm:null,movF:{q:'',m:'',a:'',k:'all',page:1},year:null,showAllCats:false};
 const ROUTES={inicio:'Inicio',gustitos:'Gustitos',movimientos:'Movimientos',noplan:'Plan vs Real',presupuesto:'Presupuesto',proyeccion:'Proyección',tendencias:'Tendencias',mas:'Más',cuentas:'Cuentas',prestamos:'Préstamos',metas:'Metas de ahorro',simulador:'¿Puedo comprarlo?',respaldo:'Respaldo e importación',ajustes:'Ajustes',categorias:'Categorías',instalar:'Instalar en el celular',inversiones:'Inversiones',fijos:'Pagos fijos',deudas:'Deudas y tarjetas',calendario:'Calendario',salud:'Salud financiera',detector:'Suscripciones y cobros raros',compartidos:'Gastos compartidos',etiquetas:'Etiquetas y viajes',widget:'Widget',retos:'Retos y logros',captura:'Registro automático'};
 const ANAL=['gustitos','noplan','presupuesto','proyeccion','tendencias'];
 const SUBMAS=['calendario','salud','detector','compartidos','etiquetas','widget','fijos','deudas','retos','inversiones','captura','cuentas','prestamos','metas','simulador','respaldo','ajustes','categorias','instalar'];
@@ -1302,6 +1305,7 @@ function vMovs(){
   const months=[...new Set(c.txs.map(t=>ym(t.d)))].sort().reverse();
   let items=[...c.txs.map(t=>({...t,_k:'t'})),...S.tr.map(t=>({...t,_k:'r'}))];
   if(F.m)items=items.filter(t=>ym(t.d)===F.m);
+  if(F.a)items=items.filter(t=>t._k==='r'?(t.from===F.a||t.to===F.a):t.acc===F.a);
   if(F.k==='g')items=items.filter(t=>t._k==='t'&&t.t==='g');
   if(F.k==='i')items=items.filter(t=>t._k==='t'&&t.t==='i');
   if(F.k==='x')items=items.filter(t=>t._k==='t'&&t.c==='x');
@@ -1318,14 +1322,19 @@ function vMovs(){
   return `<div class="stack">
    <div class="row" style="flex-wrap:nowrap"><input id="mq" class="inp" type="search" placeholder="Buscar: gasolina, Omar, BCP…" value="${esc(F.q)}" aria-label="Buscar movimientos">
    <select id="mm" class="inp" style="max-width:130px" aria-label="Mes"><option value="">Todos</option>${months.map(m=>`<option value="${m}" ${m===F.m?'selected':''}>${MES[+m.slice(5)-1]} ${m.slice(0,4)}</option>`).join('')}</select></div>
+   ${(()=>{const used={};for(const t of c.txs)used[t.acc]=(used[t.acc]||0)+1;for(const t of S.tr){used[t.from]=(used[t.from]||0)+1;used[t.to]=(used[t.to]||0)+1}
+     const accs=S.accounts.filter(a=>used[a.name]||a.name===F.a).sort((x,y)=>(x.exclude-y.exclude)||(used[y.name]||0)-(used[x.name]||0));
+     return `<select id="ma" class="inp" aria-label="Cuenta"><option value="">Todas las cuentas</option>${accs.map(a=>`<option ${a.name===F.a?'selected':''}>${esc(a.name)}</option>`).join('')}</select>`})()}
    <div class="chips scroll">${kinds.map(([k,l])=>`<button class="chip ${F.k===k?'on':''}" data-mk="${k}">${l}</button>`).join('')}</div>
    <div class="grid2"><div class="kpi"><div class="k">Gastos (${items.filter(t=>t._k==='t'&&t.t==='g').length})</div><div class="v">${money(totG)}</div></div><div class="kpi"><div class="k">Ingresos</div><div class="v pos">${money(totI)}</div></div></div>
+   ${F.a?(()=>{const a=acc(F.a);const b=c.bal[F.a]||0;const tin=sum(items.filter(t=>t._k==='r'&&t.to===F.a).map(t=>t.a2)),tout=sum(items.filter(t=>t._k==='r'&&t.from===F.a).map(t=>t.a1));return `<div class="kpi ac"><div class="k">Saldo actual de ${esc(F.a)}</div><div class="v">${a&&a.cur==='USD'?'US$ '+b.toLocaleString('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2}):money(b)}</div>${tin||tout?`<div class="small muted">Transferencias en este filtro: +${money0(tin)} entraron · −${money0(tout)} salieron</div>`:''}</div>`})():''}
    <div class="card" style="padding-top:4px">${html||'<div class="empty">No hay movimientos con ese filtro.</div>'}
    ${items.length>shown.length?`<button class="btn sec" style="width:100%;margin-top:10px" data-act="more">Ver más (${items.length-shown.length})</button>`:''}</div></div>`;
 }
 AFTER.movimientos=()=>{
   const q=$('#mq');let tt;q.addEventListener('input',()=>{clearTimeout(tt);tt=setTimeout(()=>{UI.movF.q=q.value;UI.movF.page=1;const pos=q.selectionStart;render();const n=$('#mq');n.focus();try{n.setSelectionRange(pos,pos)}catch(e){}},250)});
   $('#mm').addEventListener('change',e=>{UI.movF.m=e.target.value;UI.movF.page=1;render()});
+  $('#ma').addEventListener('change',e=>{UI.movF.a=e.target.value;UI.movF.page=1;render()});
 };
 
 /* ================== PLAN VS REAL (NO PLANIFICADOS) ================== */
@@ -2275,10 +2284,10 @@ const NUMW={un:1,uno:1,una:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8
 function wordsToNum(s){return s.replace(/\b((?:(?:un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien|ciento|doscientos|trescientos|cuatrocientos|quinientos|seiscientos|setecientos|ochocientos|novecientos|mil|y|veinti\w+)\s*)+)\b/gi,w=>{
   let tot=0,cur=0;for(let t of w.toLowerCase().trim().split(/\s+/)){if(t==='y')continue;if(/^veinti/.test(t)){cur+=20+(NUMW[t.slice(6)]||0);continue}const v=NUMW[t];if(v==null)continue;if(v===1000){tot+=(cur||1)*1000;cur=0}else cur+=v}const n=tot+cur;return n?String(n)+' ':w})}
 function catByName(t,com){const n=norm(com);if(!n)return null;const cs=categoriesOf(t);return cs.find(c=>norm(c)===n)||cs.find(c=>n.split(' ').includes(norm(c))&&norm(c).length>2)||null}
-function parseVoice(raw){let s=' '+String(raw||'').toLowerCase()+' ';s=wordsToNum(s).replace(/(\d+)\s*(soles?|lucas?)?\s*con\s*(\d{1,2})\b/g,'$1.$3 $2').replace(/(\d),(\d{1,2})\b/g,'$1.$2');
+function parseVoice(raw){let s=' '+String(raw||'').toLowerCase().replace(/s\/\.?\s*(\d+(?:[.,]\d+)*)/g,' $1 soles ').replace(/\$\s*(\d+(?:[.,]\d+)*)/g,' $1 ').replace(/(\d)[.,](\d{3})(?!\d)/g,'$1$2').replace(/(\d)[.,](\d{3})(?!\d)/g,'$1$2')+' ';s=wordsToNum(s).replace(/(\d+)\s*(soles?|lucas?)?\s*con\s*(\d{1,2})\b/g,'$1.$3 $2').replace(/(\d),(\d{1,2})\b/g,'$1.$2');
   const m=s.match(/(\d+(?:\.\d{1,2})?)\s*(soles?|lucas?|dólares|dolares|usd|s\/)?/);if(!m)return null;const amt=parseFloat(m[1]);if(!(amt>0))return null;const usd=/d[oó]lar|usd/.test(m[2]||'');
-  const isIn=/\b(recib|me pag|cobr|me yape|me deposit|me transfir|ingres|gan[eé]|me devolv)/.test(s);const t=isIn?'i':'g';
-  const STOP=new Set('hoy ayer gaste pague compre yapee yapie recibi me pagaron cobre registra anota por de del en un una el la los las sol soles luca lucas con mi para que y a al dolares dolar yape plin bcp bbva interbank efectivo tarjeta cuenta'.split(' '));
+  const isIn=/\b(recib|me pag|cobr|me yape|me plinea|me deposit|me transfir|me envi|me mand|me lleg|me dieron|me devolv|ingres|entr[oó]|entraron|gan[eé]|sueldo|salario|quincena|gratificaci|cts|propina|venta|vend[ií])/.test(s)&&!/\b(gast[eé]|pagu[eé]|compr[eé]|yape[eé]|le pagu|le yape|le transfer)/.test(s);const t=isIn?'i':'g';
+  const STOP=new Set('depositaron yapearon plinearon transfirieron enviaron mandaron llego dieron devolvieron entro entraron gane ingreso recibi hoy ayer gaste pague compre yapee yapie recibi me pagaron cobre registra anota por de del en un una el la los las sol soles luca lucas con mi para que y a al dolares dolar yape plin bcp bbva interbank efectivo tarjeta cuenta'.split(' '));
   let com=s.replace(m[0],' ').split(/\s+/).filter(w=>w&&!STOP.has(norm(w))).join(' ').trim();
   com=com.replace(/^./,c=>c.toUpperCase()).slice(0,40);
   let d=todayStr();if(/\bayer\b/.test(s)){const x=new Date();x.setDate(x.getDate()-1);d=x.toISOString().slice(0,10)}
@@ -2300,14 +2309,17 @@ function parseReceipt(text){const lines=String(text||'').split(/\n+/).map(l=>l.t
   const pred=AI.predictCat('g',com||all,amt,'');let cat=pred[0]?.cat||'';const kb=merchantCat(com+' '+all);if(kb&&!((pred[0]?.p||0)>0.7))cat=kb;
   let account=null;for(const[re,name]of ACC_HINTS)if(re.test(all)&&acc(name)){account=name;break}if(/efectivo|vuelto/i.test(all)&&acc('Efectivo'))account='Efectivo';
   const ty=AI.typical('g',cat,com);return{t:'g',amt,com,cat,acc:account||ty.acc,d,c:cat?AI.suggestClase('g',cat,amt).c:'h',raw:all.slice(0,300)}}
-async function voiceAdd(){const P=nativePlugin();let text='';
-  try{if(P){const r=await P.listen({prompt:'Di tu movimiento. Ej: gasté 25 soles en almuerzo con Yape'});text=(r&&r.text)||''}
-    else{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){toast('Tu navegador no tiene dictado. Usa la APK.');return}
-      text=await new Promise((res,rej)=>{const r=new SR();r.lang='es-PE';r.interimResults=false;r.onresult=e=>res(e.results[0][0].transcript);r.onerror=e=>rej(new Error(e.error));r.onend=()=>res('');r.start();toast('Te escucho…')})}}
-  catch(e){toast('No pude escucharte: '+e.message);return}
-  if(!text){toast('No te escuché. Inténtalo de nuevo.');return}
-  const p=parseVoice(text);if(!p){toast('Escuché "'+text+'" pero no un monto.');return}
-  closeSheet();openTx(null,{...p,raw:'🎤 '+text});mascotSay('Entendí: '+(p.t==='g'?'gasto':'ingreso')+' de '+money(p.amt)+(p.com?' · '+p.com:'')+'. Revisa y guarda.','happy')}
+function voiceOverlay(on){let el=$('#vlisten');if(!on){if(el)el.remove();return}if(el)return;el=document.createElement('div');el.id='vlisten';el.innerHTML='<div class="vl-in"><div class="vl-mic">🎤</div><b>Te escucho…</b><p class="note">Ej.: "gasté 25 soles en almuerzo con Yape" o "me pagaron 1500 de sueldo"</p></div>';document.body.appendChild(el)}
+async function voiceAdd(){const P=nativePlugin();let texts=[];
+  try{if(P){voiceOverlay(true);const r=await P.listen({prompt:'Di tu movimiento. Ej: gasté 25 soles en almuerzo'});texts=(r&&r.texts&&r.texts.length?r.texts:[r&&r.text||'']).filter(Boolean)}
+    else{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){toast('Tu navegador no tiene dictado. Usa la APK.');return}voiceOverlay(true);
+      texts=await new Promise((res,rej)=>{const r=new SR();r.lang='es-PE';r.interimResults=false;r.maxAlternatives=5;let got=[];r.onresult=e=>{got=[...e.results[0]].map(x=>x.transcript)};r.onerror=e=>rej(new Error(e.error));r.onend=()=>res(got);r.start()})}}
+  catch(e){voiceOverlay(false);const m=String(e&&e.message||e);if(!/cancel/i.test(m))toast('No pude escucharte: '+m);return}
+  voiceOverlay(false);
+  if(!texts.length){toast('No te escuché. Inténtalo de nuevo.');return}
+  let p=null,text=texts[0];for(const t of texts){p=parseVoice(t);if(p){text=t;break}}
+  if(!p){closeSheet();openTx(null,{com:texts[0].slice(0,40),raw:'🎤 '+texts[0]});toast('Escuché "'+texts[0]+'" pero no un monto. Escríbelo.');return}
+  closeSheet();setTimeout(()=>{openTx(null,{...p,raw:'🎤 '+text});mascotSay('Entendí: '+(p.t==='g'?'gasto':'ingreso')+' de '+money(p.amt)+(p.com?' · '+p.com:'')+'. Revisa y guarda.','happy')},120)}
 async function scanAdd(source){const P=nativePlugin();if(!P){toast('Leer vouchers funciona en la APK.');return}
   let r;try{r=await P.scanImage({source})}catch(e){if(!/cancel/i.test(e.message))toast('No pude leer la imagen: '+e.message);return}
   const text=(r&&r.text)||'';if(!text.trim()){toast('No encontré texto en la imagen.');return}
