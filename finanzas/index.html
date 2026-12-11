@@ -2801,9 +2801,9 @@ async function driveUpload(force){const P=nativePlugin();if(!P)return;if(!DRV)aw
 let dTimer=null;
 function driveOnChange(){const P=nativePlugin();if(!P)return;clearTimeout(dTimer);dTimer=setTimeout(async()=>{if(!DRV)await driveStatus();if(!DRV||!DRV.linked)return;
   if(dHours()===0)driveUpload(false);else P.driveCache({text:backupText()}).catch(()=>{})},5000)}
-async function driveLink(){const P=nativePlugin();if(!P)return;try{const r=await P.driveLink({name:'finanzas-respaldo.json',text:backupText()});DRV=null;driveSchedule();
+async function driveLink(){const P=nativePlugin();if(!P)return;try{await P.driveCache({text:backupText()});const r=await P.driveLink({name:'finanzas-respaldo.json'});DRV=null;driveSchedule();
   if(r.written){S.settings.lastDrive=new Date().toISOString();S.settings.driveErr='';persist()}
-  if(!/drive/i.test(r.where||''))toast('Ojo: lo guardaste en '+r.where+', no en Drive. Puedes volver a vincular.');else{toast('¡Listo! Tu respaldo está en Drive');mascotSay('Tus datos ya están seguros en tu Drive. Lo actualizaré cada día.','happy')}
+  if(r.written===false)toast('Vinculado, pero no se pudo subir aún: '+(r.error||'sin internet')+'. Lo reintento solo.');else if(!/drive/i.test(r.where||''))toast('Ojo: lo guardaste en '+r.where+', no en Drive. Puedes volver a vincular.');else{toast('¡Listo! Tu respaldo está en Drive');mascotSay('Tus datos ya están seguros en tu Drive. Lo actualizaré cada día.','happy')}
   render()}catch(e){if(!/cancel/i.test(e.message))toast('No se pudo vincular: '+e.message)}}
 async function driveRestore(){const P=nativePlugin();if(!P)return;try{const r=await P.driveRestore();restoreJSON(r.text)}catch(e){if(!/cancel/i.test(e.message))toast(e.message)}}
 async function driveUnlink(){askConfirm('¿Dejar de subir respaldos a Drive? El archivo que ya está en Drive no se borra.','Desvincular',async()=>{await nativePlugin().driveUnlink();DRV=null;render()})}

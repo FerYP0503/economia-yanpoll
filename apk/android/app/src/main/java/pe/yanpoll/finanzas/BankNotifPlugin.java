@@ -47,6 +47,9 @@ import org.json.JSONArray;
 @CapacitorPlugin(name = "BankNotif", permissions = { @Permission(alias = "mic", strings = { android.Manifest.permission.RECORD_AUDIO }) })
 public class BankNotifPlugin extends Plugin {
 
+    @Override
+    protected Bundle saveInstanceState() { return null; }
+
     @PluginMethod
     public void getPending(PluginCall call) {
         try {
@@ -485,14 +488,16 @@ public class BankNotifPlugin extends Plugin {
         String name = displayName(uri);
         dprefs().edit().putString("uri", uri.toString()).putString("name", name).apply();
         try { DriveWorker.schedule(getContext(), dprefs().getInt("hours", 24)); } catch (Exception ignored) { }
-        String text = call.getString("text", null);
-        JSObject ret = new JSObject();
+        final JSObject ret = new JSObject();
         ret.put("name", name);
         ret.put("where", providerName(uri));
-        if (text != null) {
-            try { saveCache(text); writeUri(uri, text); dprefs().edit().putLong("lastOk", System.currentTimeMillis()).putString("err", "").apply(); ret.put("written", true); } catch (Exception e) { ret.put("written", false); ret.put("error", e.getMessage()); }
-        }
-        call.resolve(ret);
+        new Thread(() -> {
+            // sube el respaldo que la app dejó listo con driveCache (no viaja en la llamada: era muy grande)
+            String err = DriveWorker.upload(getContext(), true);
+            ret.put("written", err == null);
+            if (err != null) ret.put("error", err);
+            call.resolve(ret);
+        }).start();
     }
 
     private void writeUri(Uri uri, String text) throws Exception {
