@@ -1508,6 +1508,7 @@ function vBackup(){
   return `<div class="stack">
    <section class="card"><h2>Respaldo</h2><p class="note">Último respaldo: <b>${lb?new Date(lb).toLocaleString('es-PE'):'nunca'}</b>. Guarda el archivo en Google Drive o envíatelo por WhatsApp.</p>${NATIVE()?`<div class="verdict ${S.settings.lastAuto?'good':'warn'}" style="margin-top:8px">Respaldo automático: ${S.settings.autoBackup===false?'desactivado':S.settings.lastAuto?'último '+new Date(S.settings.lastAuto).toLocaleString('es-PE')+' en <b>Descargas/FinanzasYanPoll/finanzas-respaldo.json</b>. Si reinstalas la app, restaura eligiendo ese archivo aquí abajo.':'se guardará en Descargas/FinanzasYanPoll'}</div>`:''}
     <div class="row" style="margin-top:10px"><button class="btn" data-act="export">Descargar respaldo</button><button class="btn sec" data-act="copyjson">Copiar respaldo</button><button class="btn sec" data-act="csv">Exportar CSV</button></div></section>
+   ${typeof driveCard==='function'?driveCard():''}
    <section class="card"><h2>Restaurar o importar</h2><p class="note">Acepta el <b>respaldo de tu app de gastos (.mmbackup)</b>, que trae todo y deja los saldos exactos, su exportación .xlsx, o un respaldo de esta app (.json). Los movimientos repetidos se ignoran.</p>
     <input id="imp" type="file" class="inp" style="margin-top:10px" aria-label="Archivo a importar">
     <details style="margin-top:6px"><summary class="small muted">O pega aquí el texto del respaldo</summary><textarea id="pj" class="inp" placeholder='{"v":1,...}'></textarea><button class="btn sec sm" style="margin-top:6px" data-act="pastejson">Restaurar desde texto</button></details>
@@ -1515,7 +1516,7 @@ function vBackup(){
    <section class="card"><h2>Volver a empezar</h2><p class="note">Borra todo y vuelve a cargar tus datos del Excel (al 30/11/2026).</p><button class="btn danger sm" style="margin-top:8px" data-act="reset">Restablecer datos</button></section>
    <div id="out"></div></div>`;
 }
-AFTER.respaldo=()=>{$('#imp').addEventListener('change',e=>{const f=e.target.files[0];if(f)importFile(f)})};
+AFTER.respaldo=()=>{if(typeof driveCardAfter==='function')driveCardAfter();$('#imp').addEventListener('change',e=>{const f=e.target.files[0];if(f)importFile(f)})};
 function vSettings(){
   const m=S.meta;
   return `<div class="stack"><section class="card"><div class="stack">
@@ -1569,7 +1570,7 @@ function closeSheet(fromPop){const s=$('.scrim');if(s)s.remove();document.body.s
 function askConfirm(msg,okText,fn){openSheet(`<h2>${esc(msg)}</h2><div class="row"><button class="btn sec" data-x="no" style="flex:1">Cancelar</button><button class="btn danger" data-x="ok" style="flex:1">${esc(okText)}</button></div>`,s=>{s.querySelector('[data-x=no]').onclick=closeSheet;s.querySelector('[data-x=ok]').onclick=()=>{closeSheet();fn()}})}
 function openTx(existing,preset){
   const t0=existing||{};const isTr=existing&&existing.from!==undefined;
-  F={id:t0.id||null,t:isTr?'r':(t0.t||preset?.t||'g'),amt:t0.amt??t0.a1??preset?.amt??'',cat:t0.cat||preset?.cat||'',com:t0.com||preset?.com||'',acc:t0.acc||t0.from||preset?.acc||'',to:t0.to||'',d:t0.d||preset?.d||todayStr(),inboxId:preset?.inboxId||null,fijo:preset?.fijo||t0.fijo||null,tags:existing?(t0.tags||[]):(S.trip?[S.trip.name]:[]),raw:t0.raw||preset?.raw||'',c:t0.c||preset?.c||'h',cSet:!!existing||!!preset?.c,catSet:!!t0.cat||!!preset?.cat,accSet:!!existing||!!preset?.acc};
+  F={id:t0.id||null,t:isTr?'r':(t0.t||preset?.t||'g'),amt:t0.amt??t0.a1??preset?.amt??'',cat:t0.cat||preset?.cat||'',com:t0.com||preset?.com||'',acc:t0.acc||t0.from||preset?.acc||'',to:t0.to||preset?.to||'',d:t0.d||preset?.d||todayStr(),inboxId:preset?.inboxId||null,fijo:preset?.fijo||t0.fijo||null,tags:existing?(t0.tags||[]):(preset?.tags||(S.trip?[S.trip.name]:[])),raw:t0.raw||preset?.raw||'',c:t0.c||preset?.c||'h',cSet:!!existing||!!preset?.c,catSet:!!t0.cat||!!preset?.cat,accSet:!!existing||!!preset?.acc};
   if(!F.acc){const u={};for(const t of S.tx.slice(-200))u[t.acc]=(u[t.acc]||0)+1;F.acc=Object.entries(u).sort((a,b)=>b[1]-a[1])[0]?.[0]||S.accounts[0]?.name||'Efectivo'}
   const accOpts=sel=>S.accounts.filter(a=>a.type!=='terceros'||a.name===sel).map(a=>`<option ${a.name===sel?'selected':''}>${esc(a.name)}</option>`).join('')+S.accounts.filter(a=>a.type==='terceros'&&a.name!==sel).map(a=>`<option>${esc(a.name)}</option>`).join('');
   openSheet(`<div class="row"><h2 style="margin:0;flex:1">${existing?'Editar movimiento':preset?.inboxId?'Confirmar movimiento':'Nuevo movimiento'}</h2>${existing||preset?.inboxId||preset?.raw?'':'<button class="btn sec sm" data-act="voice" aria-label="Dictar por voz">🎤</button>'+(NATIVE()?'<button class="btn sec sm" data-act="quickadd" aria-label="Foto del voucher">📷</button>':'')+'<button class="btn sec sm" data-go="captura" onclick="closeSheet()">Pegar</button>'}</div><div style="height:10px"></div>${F.raw?`<p class="note" style="margin-bottom:8px">Mensaje: “${esc(F.raw)}”</p>`:''}
@@ -1587,8 +1588,8 @@ function openTx(existing,preset){
    <div class="grid2"><label class="field"><span id="faccl">${F.t==='r'?'Desde':'Cuenta'}</span><select id="facc" class="inp">${accOpts(F.acc)}</select></label>
     <label class="field" id="ftow" ${F.t==='r'?'':'hidden'}><span>Hacia</span><select id="fto" class="inp">${accOpts(F.to||S.accounts.find(a=>a.name!==F.acc)?.name)}</select></label>
     <label class="field" id="fdw"><span>Fecha</span><input id="fd" type="date" class="inp" value="${F.d}"></label></div>
-   <label class="field" id="ftrcom" ${F.t==='r'?'':'hidden'}><span>Nota</span><input id="frcom" class="inp" value="${esc(isTr?t0.com:'')}"></label>
-   <div class="row"><button class="btn" style="flex:2" id="fsave">Guardar</button>${existing?'<button class="btn sec" style="flex:1" id="fdel">Eliminar</button>':''}</div>
+   <label class="field" id="ftrcom" ${F.t==='r'?'':'hidden'}><span>Nota</span><input id="frcom" class="inp" value="${esc(F.t==='r'?F.com:'')}"></label>
+   <div class="row"><button class="btn" style="flex:2" id="fsave">Guardar</button>${existing?'<button class="btn sec" style="flex:1" id="fcopy" title="Crea uno nuevo con estos datos para editarlo">Copiar</button><button class="btn sec" style="flex:1" id="fdel">Eliminar</button>':''}</div>
    </div>`,s=>{
     const amt=$('#famt',s),com=$('#fcom',s);
     s.querySelectorAll('[data-ft]').forEach(b=>b.onclick=()=>{F.t=b.dataset.ft;if(!existing){F.cat='';F.catSet=false;F.cSet=!!preset?.c}s.querySelectorAll('[data-ft]').forEach(x=>x.classList.toggle('on',x===b));$('#fnotr',s).hidden=F.t==='r';$('#ftow',s).hidden=F.t!=='r';$('#ftrcom',s).hidden=F.t!=='r';$('#faccl',s).textContent=F.t==='r'?'Desde':'Cuenta';refresh()});
@@ -1596,6 +1597,9 @@ function openTx(existing,preset){
     com.addEventListener('input',()=>{F.com=com.value;refresh()});
     $('#facc',s).addEventListener('change',e=>{F.acc=e.target.value;F.accSet=true});
     $('#fsave',s).onclick=saveTx;
+    if(existing)$('#fcopy',s).onclick=()=>{const tg=typeof readTags==='function'?readTags():null;const amtV=$('#famt',s).value;
+      const pre=isTr?{t:'r',amt:amtV,acc:$('#facc',s).value,to:$('#fto',s).value,com:$('#frcom',s).value.trim()}:{t:F.t,amt:amtV,cat:F.cat,com:$('#fcom',s).value.trim(),acc:$('#facc',s).value,c:F.c,tags:tg||t0.tags||[]};
+      openTx(null,{...pre,d:todayStr()});toast('Copia lista: cambia lo que necesites y guarda')};
     if(existing)$('#fdel',s).onclick=()=>askConfirm('¿Eliminar este movimiento?','Eliminar',()=>{if(isTr)S.tr=S.tr.filter(x=>x.id!==F.id);else S.tx=S.tx.filter(x=>x.id!==F.id);commit();render();toast('Eliminado')});
     refresh();if(!existing)setTimeout(()=>amt.focus(),60);
   });
@@ -1793,6 +1797,10 @@ document.addEventListener('click',e=>{
   else if(act==='gcfg')openGustoCfg();
   else if(act==='addfijo')openFijo(null);
   else if(act==='addrule')openRule(null);
+  else if(act==='drvlink')driveLink();
+  else if(act==='drvup')driveUpload(true);
+  else if(act==='drvrestore')driveRestore();
+  else if(act==='drvunlink')driveUnlink();
   else if(act==='calprev'||act==='calnext'){let[yy,mm]=UI.cal;mm+=act==='calnext'?1:-1;if(mm<1){mm=12;yy--}if(mm>12){mm=1;yy++}UI.cal=[yy,mm];UI.calDay=1;render()}
   else if(act==='splitnew')openSplit();
   else if(act==='sharednew')openShared(null);
@@ -1842,7 +1850,7 @@ function boot(){
   applyPrivacy();render();setupNativeBack();
   setTimeout(()=>{if(typeof checkBudgetAlerts==='function')checkBudgetAlerts(true)},1500);
   setTimeout(()=>{try{mascotGreet()}catch(e){console.warn(e)}},1200);
-  setTimeout(()=>{try{recordHealth();scheduleFijos();syncWidget();autoBackup(false);launchAction()}catch(e){console.warn(e)}},2500);
+  setTimeout(()=>{try{recordHealth();scheduleFijos();syncWidget();autoBackup(false);driveUpload(false);launchAction()}catch(e){console.warn(e)}},2500);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&route()==='captura'&&AFTER.captura)AFTER.captura()});
   if(typeof pullNative==='function'){pullNative();document.addEventListener('visibilitychange',()=>{if(!document.hidden)pullNative()})}
   if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
@@ -2337,7 +2345,7 @@ let abTimer=null;
 async function autoBackup(force){const P=nativePlugin();if(!P||S.settings.autoBackup===false)return;
   const last=S.settings.lastAuto?Date.parse(S.settings.lastAuto):0;if(!force&&Date.now()-last<20*3600e3)return;
   try{const r=await P.autoBackup({name:'finanzas-respaldo.json',text:backupText()});S.settings.lastAuto=new Date().toISOString();S.settings.lastAutoPath=r&&r.path||'';persist();if(force)toast('Respaldo guardado en '+(r.path||'Descargas'))}catch(e){console.warn(e);if(force)toast('No se pudo guardar: '+e.message)}}
-function scheduleAutoBackup(){clearTimeout(abTimer);abTimer=setTimeout(()=>autoBackup(false),4000)}
+function scheduleAutoBackup(){clearTimeout(abTimer);abTimer=setTimeout(()=>{autoBackup(false)},4000);if(typeof driveOnChange==='function')driveOnChange()}
 
 
 /* ================== BLOQUEO CON HUELLA ================== */
@@ -2765,6 +2773,41 @@ function vCalendario(){UI.cal=UI.cal||[new Date().getFullYear(),new Date().getMo
    <div class="cal-leg">${[['ingreso','Ingreso'],['fijo','Pago fijo'],['deuda','Tarjeta/préstamo'],['corte','Corte'],['compartido','Cobrar/pagar']].map(([k,l])=>`<span><i style="background:${CALC[k]}"></i>${l}</span>`).join('')}</div></section>
    <div class="grid3"><div class="kpi"><div class="k">Entró</div><div class="v pos">${money0(monthIn)}</div></div><div class="kpi"><div class="k">Salió</div><div class="v">${money0(monthOut)}</div></div><div class="kpi np"><div class="k">Pagos del mes</div><div class="v">${money0(pend)}</div></div></div>
    <section class="card"><h2>${sel} de ${MESL[m-1].toLowerCase()}</h2>${evs.length?evs.map(e=>`<div class="ins"><span class="dot" style="background:${CALC[e.type]}"></span><div><b>${esc(e.txt)}${e.paid?' ✓':''}</b>${e.amt?`<p class="num">${money(e.amt)}</p>`:''}</div></div>`).join(''):''}${dtx.length?`<div class="list">${dtx.map(txRow).join('')}</div>`:(evs.length?'':'<div class="empty">Nada este día.</div>')}</section></div>`}
+
+'use strict';
+/* ================== RESPALDO EN GOOGLE DRIVE ================== */
+let DRV=null;
+async function driveStatus(){const P=nativePlugin();if(!P)return null;try{DRV=await P.driveStatus()}catch(e){DRV=null}return DRV}
+function driveCard(){if(!NATIVE())return `<section class="card"><h2>Respaldo en Google Drive</h2><p class="note">Con la APK el respaldo se sube solo a tu Drive cada día. Aquí puedes usar "Descargar respaldo" y elegir Drive al guardar.</p></section>`;
+  const ls=S.settings.lastDrive,err=S.settings.driveErr;
+  return `<section class="card"><h2>Respaldo en Google Drive</h2><div id="drvst" class="verdict warn">Revisando…</div>
+   <div class="row" style="margin-top:10px" id="drvbtns"></div>
+   <p class="note" style="margin-top:8px">Sube tus datos a tu Drive con la frecuencia que elijas, solo cuando hay internet (wifi o datos), aunque la app esté cerrada. Si cambias de celular, instala la app y toca "Restaurar desde Drive".</p>
+   <details style="margin-top:6px"><summary class="small"><b>¿Cómo se vincula?</b></summary><ol class="small" style="padding-left:18px;line-height:1.6;margin:6px 0 0"><li>Toca <b>Vincular con Drive</b>.</li><li>En la ventana que se abre toca <b>☰</b> (arriba a la izquierda) y elige <b>Drive</b> con tu cuenta.</li><li>Entra a la carpeta que quieras y toca <b>Guardar</b>.</li></ol><p class="note">No te pido tu contraseña: Android le da permiso a la app solo para ese archivo.</p></details></section>`}
+const DFREQ=[[0,'Con cada cambio'],[6,'Cada 6 horas'],[12,'Cada 12 horas'],[24,'Una vez al día'],[72,'Cada 3 días'],[168,'Una vez a la semana'],[-1,'Solo cuando toque "Subir ahora"']];
+function dHours(){const h=S.settings.driveHours;return h==null?24:h}
+async function driveCardAfter(){const st=$('#drvst');if(!st)return;const d=await driveStatus();const b=$('#drvbtns');if(!d){st.textContent='No disponible';return}
+  const ls=d.lastOk?new Date(d.lastOk):null,err=d.err;
+  if(d.linked){st.className='verdict '+(err?'warn':'good');st.innerHTML=`Vinculado: <b>${esc(d.name)}</b> en ${esc(d.where)}.<br>${ls?'Última subida: '+ls.toLocaleString('es-PE'):'Aún no se sube.'}${err?'<br>Último intento falló: '+esc(err)+'. Lo reintento cuando tengas internet.':''}`;
+    b.innerHTML=`<label class="field" style="width:100%"><span>Subir automáticamente</span><select id="dfreq" class="inp">${DFREQ.map(([h,l])=>`<option value="${h}" ${dHours()===h?'selected':''}>${l}</option>`).join('')}</select></label><button class="btn" data-act="drvup">Subir ahora</button><button class="btn sec" data-act="drvrestore">Restaurar desde Drive</button><button class="btn sec sm" data-act="drvunlink">Desvincular</button>`;
+    $('#dfreq').onchange=e=>{S.settings.driveHours=+e.target.value;persist();driveSchedule();toast(e.target.value==='-1'?'Solo subirá cuando tú lo pidas':'Listo: '+DFREQ.find(x=>x[0]===+e.target.value)[1].toLowerCase()+', cuando haya internet')}}
+  else{st.className='verdict warn';st.textContent='Sin vincular: tus datos solo están en este celular.';b.innerHTML='<button class="btn" data-act="drvlink">Vincular con Drive</button><button class="btn sec" data-act="drvrestore">Restaurar desde Drive</button>'}}
+function driveSchedule(){const P=nativePlugin();if(!P)return;const h=dHours();P.driveSchedule({hours:h<0?0:h===0?6:h}).catch(()=>{})}
+async function driveUpload(force){const P=nativePlugin();if(!P)return;if(!DRV)await driveStatus();if(!DRV||!DRV.linked)return;const h=dHours();
+  if(!force){if(h<0)return;const due=h===0||!DRV.lastOk||Date.now()-DRV.lastOk>=h*3600e3||DRV.err;if(!due||navigator.onLine===false)return}
+  try{await P.driveWrite({text:backupText()});DRV.lastOk=Date.now();DRV.err='';if(force)toast('Respaldo subido a Drive')}
+  catch(e){const m=String(e.message||e);DRV.err=m;if(/vincular/.test(m))DRV=null;if(force)toast('No se pudo subir: '+m+(navigator.onLine===false?' (sin internet, lo reintento luego)':''))}
+  if(route()==='respaldo')driveCardAfter()}
+let dTimer=null;
+function driveOnChange(){const P=nativePlugin();if(!P)return;clearTimeout(dTimer);dTimer=setTimeout(async()=>{if(!DRV)await driveStatus();if(!DRV||!DRV.linked)return;
+  if(dHours()===0)driveUpload(false);else P.driveCache({text:backupText()}).catch(()=>{})},5000)}
+async function driveLink(){const P=nativePlugin();if(!P)return;try{const r=await P.driveLink({name:'finanzas-respaldo.json',text:backupText()});DRV=null;driveSchedule();
+  if(r.written){S.settings.lastDrive=new Date().toISOString();S.settings.driveErr='';persist()}
+  if(!/drive/i.test(r.where||''))toast('Ojo: lo guardaste en '+r.where+', no en Drive. Puedes volver a vincular.');else{toast('¡Listo! Tu respaldo está en Drive');mascotSay('Tus datos ya están seguros en tu Drive. Lo actualizaré cada día.','happy')}
+  render()}catch(e){if(!/cancel/i.test(e.message))toast('No se pudo vincular: '+e.message)}}
+async function driveRestore(){const P=nativePlugin();if(!P)return;try{const r=await P.driveRestore();restoreJSON(r.text)}catch(e){if(!/cancel/i.test(e.message))toast(e.message)}}
+async function driveUnlink(){askConfirm('¿Dejar de subir respaldos a Drive? El archivo que ya está en Drive no se borra.','Desvincular',async()=>{await nativePlugin().driveUnlink();DRV=null;render()})}
+window.addEventListener('online',()=>driveUpload(false));
 
 'use strict';
 /* ===== Importar respaldo .mmbackup de tu app de gastos (zip con SQLite) ===== */

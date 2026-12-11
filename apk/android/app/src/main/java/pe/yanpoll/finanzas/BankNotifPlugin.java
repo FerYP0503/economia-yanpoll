@@ -433,4 +433,135 @@ public class BankNotifPlugin extends Plugin {
                 .addOnFailureListener(e -> call.reject(e.getMessage()));
         } catch (Exception e) { call.reject(e.getMessage()); }
     }
+
+    /* ---------- respaldo en Google Drive (selector de documentos de Android, sin contraseñas) ---------- */
+    private SharedPreferences dprefs() { return getContext().getSharedPreferences("drive", Context.MODE_PRIVATE); }
+
+    private String displayName(Uri uri) {
+        try (Cursor c = getContext().getContentResolver().query(uri, new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (c != null && c.moveToFirst()) return c.getString(0);
+        } catch (Exception ignored) { }
+        return "finanzas-respaldo.json";
+    }
+
+    private String providerName(Uri uri) {
+        String a = uri.getAuthority() == null ? "" : uri.getAuthority();
+        if (a.contains("google.android.apps.docs")) return "Google Drive";
+        if (a.contains("onedrive")) return "OneDrive";
+        if (a.contains("dropbox")) return "Dropbox";
+        if (a.contains("externalstorage") || a.contains("downloads") || a.contains("media")) return "este celular";
+        return a;
+    }
+
+    @PluginMethod
+    public void driveStatus(PluginCall call) {
+        String u = dprefs().getString("uri", null);
+        JSObject ret = new JSObject();
+        ret.put("linked", u != null);
+        if (u != null) { Uri uri = Uri.parse(u); ret.put("name", dprefs().getString("name", "")); ret.put("where", providerName(uri)); }
+        ret.put("lastOk", dprefs().getLong("lastOk", 0));
+        ret.put("err", dprefs().getString("err", ""));
+        ret.put("hours", dprefs().getInt("hours", 24));
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void driveLink(PluginCall call) {
+        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("application/json");
+        i.putExtra(Intent.EXTRA_TITLE, call.getString("name", "finanzas-respaldo.json"));
+        try { startActivityForResult(call, i, "onDriveLink"); } catch (Exception e) { call.reject("No pude abrir el selector de archivos"); }
+    }
+
+    @ActivityCallback
+    private void onDriveLink(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null || result.getData().getData() == null) { call.reject("cancelado"); return; }
+        Uri uri = result.getData().getData();
+        try {
+            getContext().getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        } catch (Exception ignored) { }
+        String name = displayName(uri);
+        dprefs().edit().putString("uri", uri.toString()).putString("name", name).apply();
+        try { DriveWorker.schedule(getContext(), dprefs().getInt("hours", 24)); } catch (Exception ignored) { }
+        String text = call.getString("text", null);
+        JSObject ret = new JSObject();
+        ret.put("name", name);
+        ret.put("where", providerName(uri));
+        if (text != null) {
+            try { saveCache(text); writeUri(uri, text); dprefs().edit().putLong("lastOk", System.currentTimeMillis()).putString("err", "").apply(); ret.put("written", true); } catch (Exception e) { ret.put("written", false); ret.put("error", e.getMessage()); }
+        }
+        call.resolve(ret);
+    }
+
+    private void writeUri(Uri uri, String text) throws Exception {
+        try (OutputStream os = getContext().getContentResolver().openOutputStream(uri, "wt")) {
+            if (os == null) throw new Exception("No se pudo abrir el archivo");
+            os.write(text.getBytes(StandardCharsets.UTF_8));
+        }
+    }
+
+    private void saveCache(String text) throws Exception {
+        try (FileOutputStream os = new FileOutputStream(DriveWorker.cache(getContext()))) { os.write(text.getBytes(StandardCharsets.UTF_8)); }
+    }
+
+    /** Guarda el respaldo más reciente; el trabajo en segundo plano lo sube cuando haya internet. */
+    @PluginMethod
+    public void driveCache(PluginCall call) {
+        try { saveCache(call.getString("text", "")); call.resolve(); } catch (Exception e) { call.reject(e.getMessage()); }
+    }
+
+    @PluginMethod
+    public void driveWrite(PluginCall call) {
+        String text = call.getString("text", null);
+        new Thread(() -> {
+            try { if (text != null) saveCache(text); } catch (Exception ignored) { }
+            String err = DriveWorker.upload(getContext(), true);
+            if (err == null) call.resolve(); else call.reject(err);
+        }).start();
+    }
+
+    @PluginMethod
+    public void driveSchedule(PluginCall call) {
+        int h = call.getInt("hours", 24);
+        dprefs().edit().putInt("hours", h).apply();
+        try { DriveWorker.schedule(getContext(), dprefs().getString("uri", null) == null ? 0 : h); call.resolve(); } catch (Exception e) { call.reject(e.getMessage()); }
+    }
+
+    @PluginMethod
+    public void driveUnlink(PluginCall call) {
+        String u = dprefs().getString("uri", null);
+        if (u != null) {
+            try { getContext().getContentResolver().releasePersistableUriPermission(Uri.parse(u), Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION); } catch (Exception ignored) { }
+        }
+        dprefs().edit().clear().apply();
+        try { DriveWorker.schedule(getContext(), 0); } catch (Exception ignored) { }
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void driveRestore(PluginCall call) {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*");
+        i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/json", "text/plain", "application/octet-stream"});
+        try { startActivityForResult(call, i, "onDriveRestore"); } catch (Exception e) { call.reject("No pude abrir el selector de archivos"); }
+    }
+
+    @ActivityCallback
+    private void onDriveRestore(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null || result.getData().getData() == null) { call.reject("cancelado"); return; }
+        Uri uri = result.getData().getData();
+        try (java.io.InputStream is = getContext().getContentResolver().openInputStream(uri)) {
+            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[65536]; int n;
+            while ((n = is.read(buf)) > 0) bo.write(buf, 0, n);
+            JSObject ret = new JSObject();
+            ret.put("text", new String(bo.toByteArray(), StandardCharsets.UTF_8));
+            ret.put("name", displayName(uri));
+            call.resolve(ret);
+        } catch (Exception e) { call.reject("No pude leer el archivo: " + e.getMessage()); }
+    }
 }
