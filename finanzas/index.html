@@ -1242,7 +1242,7 @@ const AFTER={};
 /* ================== INICIO ================== */
 function txRow(t){
   const isTr=t.from!==undefined;
-  if(isTr)return `<div class="li" data-tr="${t.id}"><div class="ic" style="background:var(--muted)">⇄</div><div class="tx"><div class="t1">${esc(t.from)} → ${esc(t.to)}</div><div class="t2">Transferencia${t.com?' · '+esc(t.com):''}</div></div><div class="amt num">${money(t.a1)}</div></div>`;
+  if(isTr)return `<div class="li" data-tr="${t.id}"><div class="ic" style="background:var(--muted)">⇄</div><div class="tx"><div class="t1">${esc(t.from)} → ${esc(t.to)}</div><div class="t2">Transferencia${t.com?' · '+esc(t.com):''}${trFx(t)}</div></div><div class="amt num">${trAmt(t)}</div></div>`;
   const pill=t.c==='x'?'<span class="pill np">No plan.</span>':t.c==='n'?'<span class="pill n">Neutro</span>':'';
   const a=acc(t.acc);const cur=a&&a.cur==='USD'?' (US$ '+t.amt+')':'';
   return `<div class="li" data-tx="${t.id}"><div class="ic" style="background:${hashColor(t.cat)}">${esc(initials(t.cat))}</div><div class="tx"><div class="t1">${esc(t.com||t.cat)}</div><div class="t2">${esc(t.cat)} · ${esc(t.acc)}${cur} ${pill}</div></div><div class="amt num ${t.t==='i'?'pos':''}">${t.t==='i'?'+':'−'}${money(penOf(t))}</div></div>`;
@@ -1570,7 +1570,7 @@ function closeSheet(fromPop){const s=$('.scrim');if(s)s.remove();document.body.s
 function askConfirm(msg,okText,fn){openSheet(`<h2>${esc(msg)}</h2><div class="row"><button class="btn sec" data-x="no" style="flex:1">Cancelar</button><button class="btn danger" data-x="ok" style="flex:1">${esc(okText)}</button></div>`,s=>{s.querySelector('[data-x=no]').onclick=closeSheet;s.querySelector('[data-x=ok]').onclick=()=>{closeSheet();fn()}})}
 function openTx(existing,preset){
   const t0=existing||{};const isTr=existing&&existing.from!==undefined;
-  F={id:t0.id||null,t:isTr?'r':(t0.t||preset?.t||'g'),amt:t0.amt??t0.a1??preset?.amt??'',cat:t0.cat||preset?.cat||'',com:t0.com||preset?.com||'',acc:t0.acc||t0.from||preset?.acc||'',to:t0.to||preset?.to||'',d:t0.d||preset?.d||todayStr(),inboxId:preset?.inboxId||null,fijo:preset?.fijo||t0.fijo||null,tags:existing?(t0.tags||[]):(preset?.tags||(S.trip?[S.trip.name]:[])),raw:t0.raw||preset?.raw||'',c:t0.c||preset?.c||'h',cSet:!!existing||!!preset?.c,catSet:!!t0.cat||!!preset?.cat,accSet:!!existing||!!preset?.acc};
+  F={id:t0.id||null,t:isTr?'r':(t0.t||preset?.t||'g'),amt:t0.amt??t0.a1??preset?.amt??'',cat:t0.cat||preset?.cat||'',com:t0.com||preset?.com||'',acc:t0.acc||t0.from||preset?.acc||'',to:t0.to||preset?.to||'',d:t0.d||preset?.d||todayStr(),inboxId:preset?.inboxId||null,fijo:preset?.fijo||t0.fijo||null,tags:existing?(t0.tags||[]):(preset?.tags||(S.trip?[S.trip.name]:[])),a2:t0.a2??preset?.a2??'',a2Set:(t0.a2??preset?.a2)!=null,raw:t0.raw||preset?.raw||'',c:t0.c||preset?.c||'h',cSet:!!existing||!!preset?.c,catSet:!!t0.cat||!!preset?.cat,accSet:!!existing||!!preset?.acc};
   if(!F.acc){const u={};for(const t of S.tx.slice(-200))u[t.acc]=(u[t.acc]||0)+1;F.acc=Object.entries(u).sort((a,b)=>b[1]-a[1])[0]?.[0]||S.accounts[0]?.name||'Efectivo'}
   const accOpts=sel=>S.accounts.filter(a=>a.type!=='terceros'||a.name===sel).map(a=>`<option ${a.name===sel?'selected':''}>${esc(a.name)}</option>`).join('')+S.accounts.filter(a=>a.type==='terceros'&&a.name!==sel).map(a=>`<option>${esc(a.name)}</option>`).join('');
   openSheet(`<div class="row"><h2 style="margin:0;flex:1">${existing?'Editar movimiento':preset?.inboxId?'Confirmar movimiento':'Nuevo movimiento'}</h2>${existing||preset?.inboxId||preset?.raw?'':'<button class="btn sec sm" data-act="voice" aria-label="Dictar por voz">🎤</button>'+(NATIVE()?'<button class="btn sec sm" data-act="quickadd" aria-label="Foto del voucher">📷</button>':'')+'<button class="btn sec sm" data-go="captura" onclick="closeSheet()">Pegar</button>'}</div><div style="height:10px"></div>${F.raw?`<p class="note" style="margin-bottom:8px">Mensaje: “${esc(F.raw)}”</p>`:''}
@@ -1588,17 +1588,41 @@ function openTx(existing,preset){
    <div class="grid2"><label class="field"><span id="faccl">${F.t==='r'?'Desde':'Cuenta'}</span><select id="facc" class="inp">${accOpts(F.acc)}</select></label>
     <label class="field" id="ftow" ${F.t==='r'?'':'hidden'}><span>Hacia</span><select id="fto" class="inp">${accOpts(F.to||S.accounts.find(a=>a.name!==F.acc)?.name)}</select></label>
     <label class="field" id="fdw"><span>Fecha</span><input id="fd" type="date" class="inp" value="${F.d}"></label></div>
+   <div id="ffxw" class="stack" hidden><div class="grid2"><label class="field"><span id="fa2l">Recibes</span><input id="fa2" class="inp" inputmode="decimal" placeholder="0.00"></label>
+    <label class="field"><span>TC de esta operación</span><input id="frate" class="inp" inputmode="decimal" placeholder="${S.meta.fx}"></label></div>
+    <p class="note" id="ffxn" style="margin:0"></p></div>
    <label class="field" id="ftrcom" ${F.t==='r'?'':'hidden'}><span>Nota</span><input id="frcom" class="inp" value="${esc(F.t==='r'?F.com:'')}"></label>
    <div class="row"><button class="btn" style="flex:2" id="fsave">Guardar</button>${existing?'<button class="btn sec" style="flex:1" id="fcopy" title="Crea uno nuevo con estos datos para editarlo">Copiar</button><button class="btn sec" style="flex:1" id="fdel">Eliminar</button>':''}</div>
    </div>`,s=>{
     const amt=$('#famt',s),com=$('#fcom',s);
     s.querySelectorAll('[data-ft]').forEach(b=>b.onclick=()=>{F.t=b.dataset.ft;if(!existing){F.cat='';F.catSet=false;F.cSet=!!preset?.c}s.querySelectorAll('[data-ft]').forEach(x=>x.classList.toggle('on',x===b));$('#fnotr',s).hidden=F.t==='r';$('#ftow',s).hidden=F.t!=='r';$('#ftrcom',s).hidden=F.t!=='r';$('#faccl',s).textContent=F.t==='r'?'Desde':'Cuenta';refresh()});
-    amt.addEventListener('input',()=>{F.amt=amt.value;refreshClase()});
+    const pn=v=>parseFloat(String(v).replace(',','.'));
+    const fxPair=()=>{const fa=acc($('#facc',s).value),ta=acc($('#fto',s).value);return fa&&ta&&fa.cur!==ta.cur?{usdFrom:fa.cur==='USD',cf:fa.cur||'PEN',ct:ta.cur||'PEN'}:null};
+    const fxNote=()=>{const p=fxPair(),a1=pn(amt.value),a2=pn($('#fa2',s).value);if(!p)return;const r=a1>0&&a2>0?(p.usdFrom?a2/a1:a1/a2):0;
+      $('#ffxn',s).innerHTML=r?`Usará TC <b>${r.toFixed(4).replace(/0+$/,'').replace(/\.$/,'')}</b> en esta transferencia (global ${S.meta.fx})${Math.abs(r-S.meta.fx)>0.0005?` · <a href="#" id="fxglob">usar como global</a>`:''}`:'Escribe cuánto envías y cuánto recibes';
+      const g=$('#fxglob',s);if(g)g.onclick=e=>{e.preventDefault();S.meta.fxHist=S.meta.fxHist||[];S.meta.fxHist.push({d:todayStr(),fx:S.meta.fx});S.meta.fx=r2(r*1e4)/1e4;commit();toast('TC global actualizado a '+S.meta.fx);fxNote()}};
+    const fxSync=(src)=>{const w=$('#ffxw',s),p=F.t==='r'?fxPair():null;w.hidden=!p;if(!p)return;
+      $('#fa2l',s).textContent='Recibes ('+(p.ct==='USD'?'US$':'S/')+')';amt.placeholder=(p.cf==='USD'?'US$':'S/')+' 0.00 (envías)';
+      const a1=pn(amt.value),a2i=$('#fa2',s),ri=$('#frate',s);
+      const setRate=()=>{const a2=pn(a2i.value);if(a1>0&&a2>0)ri.value=r2((p.usdFrom?a2/a1:a1/a2)*1e4)/1e4};
+      const setA2=()=>{const r=pn(ri.value)||S.meta.fx;ri.value=r;a2i.value=a1>0?r2(p.usdFrom?a1*r:a1/r):''};
+      if(src==='rate'){F.fxLock='rate';if(pn(ri.value)>0&&a1>0)a2i.value=r2(p.usdFrom?a1*pn(ri.value):a1/pn(ri.value))}
+      else if(src==='a2'){F.fxLock='a2';setRate()}
+      else if(src==='init'&&F.a2Set){F.fxLock='a2';setRate()}
+      else if(src==='acc'){if(F.fxLock==='a2'&&pn(a2i.value)>0)setRate();else setA2()}
+      else if(F.fxLock==='a2')setRate();else setA2();
+      F.a2=a2i.value;fxNote()};
+    if(F.a2!=='')$('#fa2',s).value=F.a2;
+    $('#fa2',s).addEventListener('input',()=>fxSync('a2'));$('#frate',s).addEventListener('input',()=>fxSync('rate'));
+    $('#fto',s).addEventListener('change',()=>fxSync('acc'));$('#facc',s).addEventListener('change',()=>fxSync('acc'));
+    s.querySelectorAll('[data-ft]').forEach(b=>b.addEventListener('click',()=>fxSync('acc')));
+    fxSync('init');
+    amt.addEventListener('input',()=>{F.amt=amt.value;refreshClase();fxSync('amt')});
     com.addEventListener('input',()=>{F.com=com.value;refresh()});
     $('#facc',s).addEventListener('change',e=>{F.acc=e.target.value;F.accSet=true});
     $('#fsave',s).onclick=saveTx;
     if(existing)$('#fcopy',s).onclick=()=>{const tg=typeof readTags==='function'?readTags():null;const amtV=$('#famt',s).value;
-      const pre=isTr?{t:'r',amt:amtV,acc:$('#facc',s).value,to:$('#fto',s).value,com:$('#frcom',s).value.trim()}:{t:F.t,amt:amtV,cat:F.cat,com:$('#fcom',s).value.trim(),acc:$('#facc',s).value,c:F.c,tags:tg||t0.tags||[]};
+      const pre=isTr?{t:'r',amt:amtV,acc:$('#facc',s).value,to:$('#fto',s).value,com:$('#frcom',s).value.trim(),...(!$('#ffxw',s).hidden&&$('#fa2',s).value?{a2:$('#fa2',s).value}:{})}:{t:F.t,amt:amtV,cat:F.cat,com:$('#fcom',s).value.trim(),acc:$('#facc',s).value,c:F.c,tags:tg||t0.tags||[]};
       openTx(null,{...pre,d:todayStr()});toast('Copia lista: cambia lo que necesites y guarda')};
     if(existing)$('#fdel',s).onclick=()=>askConfirm('¿Eliminar este movimiento?','Eliminar',()=>{if(isTr)S.tr=S.tr.filter(x=>x.id!==F.id);else S.tx=S.tx.filter(x=>x.id!==F.id);commit();render();toast('Eliminado')});
     refresh();if(!existing)setTimeout(()=>amt.focus(),60);
@@ -1636,11 +1660,15 @@ function refreshClase(){
   box.innerHTML=`<div class="chips">${opts.map(([k,l])=>`<button class="chip ${F.c===k?(k==='x'?'npon':'on'):''}" data-cl="${k}">${l}${sg&&sg.c===k?' <small>IA</small>':''}</button>`).join('')}</div>${sg&&amt?`<div class="aihint" style="margin-top:6px">${I.spark}<span>${esc(sg.why)}</span></div>`:''}`;
   box.querySelectorAll('[data-cl]').forEach(b=>b.onclick=()=>{F.c=b.dataset.cl;F.cSet=true;refreshClase()});
 }
+function trCur(n){const a=acc(n);return a&&a.cur==='USD'?'USD':'PEN'}
+function trM(v,c){return c==='USD'?'US$ '+(+v).toLocaleString('es-PE',{minimumFractionDigits:2,maximumFractionDigits:2}):money(v)}
+function trAmt(t){const c1=trCur(t.from),c2=trCur(t.to);return c1===c2?(c1==='USD'?trM(t.a1,'USD'):money(t.a1)):trM(t.a1,c1)+' → '+trM(t.a2,c2)}
+function trFx(t){const c1=trCur(t.from),c2=trCur(t.to);if(c1===c2||!(t.a1>0&&t.a2>0))return '';const r=c1==='USD'?t.a2/t.a1:t.a1/t.a2;return ' · TC '+r.toFixed(3)}
 function saveTx(){
   const amt=parseFloat(String($('#famt').value).replace(',','.'));const d=$('#fd').value||todayStr();
   if(!(amt>0)){toast('Escribe un monto mayor a 0');$('#famt').focus();return}
   if(F.t==='r'){const from=$('#facc').value,to=$('#fto').value;if(from===to){toast('Elige cuentas distintas');return}
-    const fa=acc(from),ta=acc(to);let a2=amt;if(fa.cur!==ta.cur)a2=fa.cur==='USD'?r2(amt*S.meta.fx):r2(amt/S.meta.fx);
+    const fa=acc(from),ta=acc(to);let a2=amt;if(fa.cur!==ta.cur){const v=parseFloat(String($('#fa2').value).replace(',','.'));if(v>0)a2=r2(v);else a2=fa.cur==='USD'?r2(amt*S.meta.fx):r2(amt/S.meta.fx)}
     const o={id:F.id||nextId(),d,from,to,a1:amt,a2,com:$('#frcom').value.trim(),local:true};
     if(F.id){const i=S.tr.findIndex(x=>x.id===F.id);if(i>=0)S.tr[i]=o;else S.tr.push(o);S.tx=S.tx.filter(x=>x.id!==F.id)}else S.tr.push(o);
   }else{
