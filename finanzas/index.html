@@ -1376,8 +1376,8 @@ function vBudget(){
    <div class="row"><button class="iconbtn" data-act="bprev" aria-label="Mes anterior">${I.back}</button><b style="flex:1;text-align:center">${MESL[m-1]} ${y}</b><button class="iconbtn" data-act="bnext" aria-label="Mes siguiente" style="transform:scaleX(-1)">${I.back}</button></div>
    <div class="grid2"><div class="kpi"><div class="k">Ingresos</div><div class="v">${money0(a.inH+a.inX)}</div><div class="small muted">habitual ${money0(a.inH)} de ${money0(b.inc)}${a.inX?' · no plan. '+money0(a.inX):''}</div></div><div class="kpi"><div class="k">Gastos</div><div class="v">${money0(a.outH+a.outX)}</div><div class="small muted">habitual ${money0(a.outH)} de ${money0(b.exp)}${a.outX?' · no plan. '+money0(a.outX):''}</div></div></div>
    ${marginCard(y,m,a,b)}
-   ${reclassCard(y,m)}
    ${marginChart(y,m)}
+   ${reclassCard(y,m)}
    <section class="card"><h2>Por grupo (solo gasto habitual)</h2>${gRows||'<div class="empty">Sin datos este mes.</div>'}</section>
    <section class="card"><div class="row"><h2 style="margin:0">Partidas de ingreso</h2></div><div class="list">${it('i')||'<div class="empty">Sin partidas.</div>'}</div></section>
    <section class="card"><div class="row"><h2 style="margin:0">Partidas de gasto</h2><span class="sp"></span><button class="btn sm" data-act="addbud">Agregar</button></div><div class="list">${it('g')||'<div class="empty">Sin partidas.</div>'}</div></section>
@@ -1847,7 +1847,8 @@ document.addEventListener('click',e=>{
   else if(act==='appinfo'){const P=nativePlugin();if(P&&P.openAppDetails)P.openAppDetails().catch(()=>toast('Abre Ajustes → Apps → Finanzas Yan Poll'))}
   else if(act==='privacy'){S.settings.privacy=!S.settings.privacy;commit();applyPrivacy();toast(S.settings.privacy?'Montos ocultos':'Montos visibles')}
   else if(act==='more'){UI.movF.page++;render()}
-  else if(act==='rcall'){UI.rcAll=!UI.rcAll;const sy=scrollY;render();requestAnimationFrame(()=>scrollTo(0,sy))}
+  else if(act==='rcmore'){UI.rcN=(UI.rcN||12)+30;const sy=scrollY;render();requestAnimationFrame(()=>scrollTo(0,sy))}
+  else if(act==='rcall'){UI.rcAll=!UI.rcAll;UI.rcN=12;const sy=scrollY;render();requestAnimationFrame(()=>scrollTo(0,sy))}
   else if(act==='mfclear'){Object.assign(UI.movF,{ms:null,as:null,cs:null,ks:[],page:1});render()}
   else if(act==='dadetail')openDaDetail();
   else if(act==='bprev'||act==='bnext'){let[yy,mm]=UI.bm;mm+=act==='bnext'?1:-1;if(mm<1){mm=12;yy--}if(mm>12){mm=1;yy++}UI.bm=[yy,mm];render()}
@@ -2933,7 +2934,7 @@ function reclassCard(y,m){const k=y+'-'+pad(m);const all=UI.rcAll;
   const btn=(t,c,l)=>`<button class="chip ${t.c===c?'on':''}" data-rc="${t.id}:${c}" style="padding:4px 9px;font-size:12px">${l}</button>`;
   return `<section class="card"><div class="row"><h2 style="margin:0;flex:1">${all?'Clasificar movimientos del mes':'No planificados del mes'}</h2><button class="btn sec sm" data-act="rcall">${all?'Solo no plan.':'Ver todos'}</button></div>
    <p class="small muted" style="margin:4px 0 6px">Toca <b>Plan.</b> si sí estaba previsto, <b>No plan.</b> si fue extra o <b>Neutro</b> si es préstamo o inversión. Los márgenes se recalculan al instante.</p>
-   <div class="list">${L.map(t=>`<div class="li" style="flex-wrap:wrap;gap:6px"><div class="tx" data-tx="${t.id}" style="cursor:pointer;min-width:55%"><div class="t1">${esc(t.com||t.cat)}</div><div class="t2">${esc(t.cat)} · ${t.d.slice(8)}/${t.d.slice(5,7)}</div></div><div class="amt num ${t.t==='i'?'pos':''}">${t.t==='i'?'+':'−'}${money0(penOf(t))}</div><div class="chips" style="width:100%;margin:0">${btn(t,'h','Plan.')}${btn(t,'x','No plan.')}${btn(t,'n','Neutro')}</div></div>`).join('')||'<div class="empty">'+(all?'Sin movimientos este mes.':'Nada no planificado este mes 🎉')+'</div>'}</div></section>`}
+   <div class="list">${L.slice(0,UI.rcN||12).map(t=>`<div class="li" style="flex-wrap:wrap;gap:6px"><div class="tx" data-tx="${t.id}" style="cursor:pointer;min-width:55%"><div class="t1">${esc(t.com||t.cat)}</div><div class="t2">${esc(t.cat)} · ${t.d.slice(8)}/${t.d.slice(5,7)}</div></div><div class="amt num ${t.t==='i'?'pos':''}">${t.t==='i'?'+':'−'}${money0(penOf(t))}</div><div class="chips" style="width:100%;margin:0">${btn(t,'h','Plan.')}${btn(t,'x','No plan.')}${btn(t,'n','Neutro')}</div></div>`).join('')||'<div class="empty">'+(all?'Sin movimientos este mes.':'Nada no planificado este mes 🎉')+'</div>'}</div>${L.length>(UI.rcN||12)?`<button class="btn sec" style="width:100%;margin-top:8px" data-act="rcmore">Ver más (${L.length-(UI.rcN||12)})</button>`:''}</section>`}
 function reclassTx(id,c){const t=S.tx.find(x=>x.id===id);if(!t||t.c===c)return;const prev=t.c;t.c=c;if(c!=='x')delete t.k;const sy=scrollY;commit();render();requestAnimationFrame(()=>scrollTo(0,sy));
   toast(c==='h'?'Marcado como planificado':c==='x'?'Marcado como no planificado':'Marcado como neutro')}
 
