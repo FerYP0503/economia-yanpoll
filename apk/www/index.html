@@ -1374,7 +1374,10 @@ function vBudget(){
   const all=S.budget.filter(x=>!st.rows.find(r=>r.id===x.id));
   return `<div class="stack">
    <div class="row"><button class="iconbtn" data-act="bprev" aria-label="Mes anterior">${I.back}</button><b style="flex:1;text-align:center">${MESL[m-1]} ${y}</b><button class="iconbtn" data-act="bnext" aria-label="Mes siguiente" style="transform:scaleX(-1)">${I.back}</button></div>
-   <div class="grid3"><div class="kpi"><div class="k">Ingresos</div><div class="v">${money0(a.inH+a.inX)}</div><div class="small muted">habitual ${money0(a.inH)} de ${money0(b.inc)}${a.inX?' · no plan. '+money0(a.inX):''}</div></div><div class="kpi"><div class="k">Gastos</div><div class="v">${money0(a.outH+a.outX)}</div><div class="small muted">habitual ${money0(a.outH)} de ${money0(b.exp)}${a.outX?' · no plan. '+money0(a.outX):''}</div></div><div class="kpi ${a.inH+a.inX-a.outH-a.outX>=0?'ac':'np'}"><div class="k">Margen</div><div class="v">${money0(a.inH+a.inX-a.outH-a.outX)}</div><div class="small muted">solo habitual ${money0(a.inH-a.outH)} · plan ${money0(b.margin)}</div></div></div>
+   <div class="grid2"><div class="kpi"><div class="k">Ingresos</div><div class="v">${money0(a.inH+a.inX)}</div><div class="small muted">habitual ${money0(a.inH)} de ${money0(b.inc)}${a.inX?' · no plan. '+money0(a.inX):''}</div></div><div class="kpi"><div class="k">Gastos</div><div class="v">${money0(a.outH+a.outX)}</div><div class="small muted">habitual ${money0(a.outH)} de ${money0(b.exp)}${a.outX?' · no plan. '+money0(a.outX):''}</div></div></div>
+   ${marginCard(y,m,a,b)}
+   ${reclassCard(y,m)}
+   ${marginChart(y,m)}
    <section class="card"><h2>Por grupo (solo gasto habitual)</h2>${gRows||'<div class="empty">Sin datos este mes.</div>'}</section>
    <section class="card"><div class="row"><h2 style="margin:0">Partidas de ingreso</h2></div><div class="list">${it('i')||'<div class="empty">Sin partidas.</div>'}</div></section>
    <section class="card"><div class="row"><h2 style="margin:0">Partidas de gasto</h2><span class="sp"></span><button class="btn sm" data-act="addbud">Agregar</button></div><div class="list">${it('g')||'<div class="empty">Sin partidas.</div>'}</div></section>
@@ -1781,6 +1784,8 @@ function importXLSXFile(f){const out=$('#impres');
 /* ================== eventos globales ================== */
 document.addEventListener('click',e=>{
   const g=e.target.closest('[data-go]');if(g&&!e.target.closest('.scrim')){go(g.dataset.go);return}
+  const rc=e.target.closest('[data-rc]');if(rc){const [id,c]=rc.dataset.rc.split(':');reclassTx(+id,c);return}
+  const bmr=e.target.closest('[data-bm]');if(bmr){const [yy,mm]=bmr.dataset.bm.split('-').map(Number);UI.bm=[yy,mm];render();window.scrollTo(0,0);return}
   if(e.target.closest('[data-kind]')){}else{const tx=e.target.closest('[data-tx]');if(tx){const t=S.tx.find(x=>x.id===+tx.dataset.tx);if(t)openTx(t);return}}
   const tr=e.target.closest('[data-tr]');if(tr){const t=S.tr.find(x=>x.id===+tr.dataset.tr);if(t)openTx(t);return}
   const bd=e.target.closest('[data-bud]');if(bd){openBudget(S.budget.find(x=>x.id===bd.dataset.bud));return}
@@ -1842,6 +1847,7 @@ document.addEventListener('click',e=>{
   else if(act==='appinfo'){const P=nativePlugin();if(P&&P.openAppDetails)P.openAppDetails().catch(()=>toast('Abre Ajustes → Apps → Finanzas Yan Poll'))}
   else if(act==='privacy'){S.settings.privacy=!S.settings.privacy;commit();applyPrivacy();toast(S.settings.privacy?'Montos ocultos':'Montos visibles')}
   else if(act==='more'){UI.movF.page++;render()}
+  else if(act==='rcall'){UI.rcAll=!UI.rcAll;const sy=scrollY;render();requestAnimationFrame(()=>scrollTo(0,sy))}
   else if(act==='mfclear'){Object.assign(UI.movF,{ms:null,as:null,cs:null,ks:[],page:1});render()}
   else if(act==='dadetail')openDaDetail();
   else if(act==='bprev'||act==='bnext'){let[yy,mm]=UI.bm;mm+=act==='bnext'?1:-1;if(mm<1){mm=12;yy--}if(mm>12){mm=1;yy++}UI.bm=[yy,mm];render()}
@@ -2905,6 +2911,31 @@ function openDaDetail(){const {c,G,out,people}=daBreakdown();
    <button class="btn sec" id="dacopy">Copiar detalle</button></div>`,s=>{
     $('#dacopy',s).onclick=()=>{const full=txt+'\n'+Object.keys(T).flatMap(k=>G[k].map(r=>'    '+r.l+': '+money(r.v))).join('\n')+(people.length?'\n'+people.map(p=>'    '+p.person+': '+money(p.owed)).join('\n'):'');
       (navigator.clipboard?navigator.clipboard.writeText(full):Promise.reject()).then(()=>toast('Detalle copiado')).catch(()=>toast('No se pudo copiar'))}})}
+
+/* ===== Márgenes: dos escenarios, reclasificar y gráfico ===== */
+function marginScen(a){const real=a.inH+a.inX-a.outH-a.outX,hab=a.inH-a.outH;return{real,hab,diff:real-hab}}
+function marginCard(y,m,a,b){const s=marginScen(a);
+  return `<section class="card"><h2>Margen del mes: dos escenarios</h2>
+   <div class="grid2"><div class="kpi ${s.real>=0?'ac':'np'}"><div class="k">Real (con todo)</div><div class="v">${money0(s.real)}</div><div class="small muted">${money0(a.inH+a.inX)} − ${money0(a.outH+a.outX)}</div></div>
+   <div class="kpi"><div class="k">Sin no planificados</div><div class="v">${money0(s.hab)}</div><div class="small muted">plan ${money0(b.margin)} · ${s.hab>=b.margin?'✓ cumples':'faltan '+money0(b.margin-s.hab)}</div></div></div>
+   <p class="small" style="margin:8px 0 0">${Math.abs(s.diff)<1?'Este mes no hubo movimientos no planificados.':s.diff<0?`Lo no planificado te restó <b>${money0(-s.diff)}</b> (gastos ${money0(a.outX)}${a.inX?' − ingresos extra '+money0(a.inX):''}).`:`Lo no planificado te sumó <b>${money0(s.diff)}</b> (ingresos extra ${money0(a.inX)} − gastos ${money0(a.outX)}).`}</p></section>`}
+function marginChart(y,m){const keys=[];let yy=y,mm=m;for(let i=0;i<12;i++){keys.unshift([yy,mm]);mm--;if(mm<1){mm=12;yy--}}
+  const c=calc();while(keys.length>2&&!c.M[keys[0][0]+'-'+pad(keys[0][1])])keys.shift();
+  const rows=keys.map(([yy,mm])=>{const a=agg(yy,mm),b=budgetFor(yy,mm),s=marginScen(a);return{yy,mm,real:s.real,hab:s.hab,plan:b.margin}});
+  const lbl=rows.map(r=>MES[r.mm-1]+(r.mm===1||r===rows[0]?' '+String(r.yy).slice(2):''));
+  const avg=k=>rows.length?sum(rows.map(r=>r[k]))/rows.length:0;
+  return `<section class="card"><h2>Márgenes mes a mes</h2>${lineChart({labels:lbl,series:[{v:rows.map(r=>r.real),color:'var(--accent)',label:'Real (con todo)',fill:true},{v:rows.map(r=>r.hab),color:'var(--np)',label:'Sin no planificados',dash:true},{v:rows.map(r=>r.plan),color:'var(--plan)',label:'Plan',dash:true,w:1.6}],h:180,aria:'Márgenes mensuales'})}
+   <div class="list" style="margin-top:6px"><div class="li small muted" style="padding:4px 0"><div class="tx">Mes</div><div style="width:76px;text-align:right">Real</div><div style="width:76px;text-align:right">Sin no plan.</div><div style="width:70px;text-align:right">No plan.</div></div>
+   ${rows.slice().reverse().map(r=>`<div class="li" data-bm="${r.yy}-${r.mm}" style="padding:6px 0;cursor:pointer${r.yy===y&&r.mm===m?';font-weight:700':''}"><div class="tx">${MESL[r.mm-1]} ${r.yy}</div><div class="num" style="width:76px;text-align:right">${money0(r.real)}</div><div class="num muted" style="width:76px;text-align:right">${money0(r.hab)}</div><div class="num" style="width:70px;text-align:right;color:${r.real-r.hab<0?'var(--np)':'var(--good)'}">${r.real-r.hab>0?'+':''}${money0(r.real-r.hab)}</div></div>`).join('')}</div>
+   <p class="note">Promedio: real ${money0(avg('real'))} · sin no planificados ${money0(avg('hab'))} · plan ${money0(avg('plan'))}. Toca un mes para verlo.</p></section>`}
+function reclassCard(y,m){const k=y+'-'+pad(m);const all=UI.rcAll;
+  const L=S.tx.filter(t=>t.d.slice(0,7)===k&&!isExcl(t.acc)&&(all||t.c==='x')).sort((p,q)=>penOf(q)-penOf(p));
+  const btn=(t,c,l)=>`<button class="chip ${t.c===c?'on':''}" data-rc="${t.id}:${c}" style="padding:4px 9px;font-size:12px">${l}</button>`;
+  return `<section class="card"><div class="row"><h2 style="margin:0;flex:1">${all?'Clasificar movimientos del mes':'No planificados del mes'}</h2><button class="btn sec sm" data-act="rcall">${all?'Solo no plan.':'Ver todos'}</button></div>
+   <p class="small muted" style="margin:4px 0 6px">Toca <b>Plan.</b> si sí estaba previsto, <b>No plan.</b> si fue extra o <b>Neutro</b> si es préstamo o inversión. Los márgenes se recalculan al instante.</p>
+   <div class="list">${L.map(t=>`<div class="li" style="flex-wrap:wrap;gap:6px"><div class="tx" data-tx="${t.id}" style="cursor:pointer;min-width:55%"><div class="t1">${esc(t.com||t.cat)}</div><div class="t2">${esc(t.cat)} · ${t.d.slice(8)}/${t.d.slice(5,7)}</div></div><div class="amt num ${t.t==='i'?'pos':''}">${t.t==='i'?'+':'−'}${money0(penOf(t))}</div><div class="chips" style="width:100%;margin:0">${btn(t,'h','Plan.')}${btn(t,'x','No plan.')}${btn(t,'n','Neutro')}</div></div>`).join('')||'<div class="empty">'+(all?'Sin movimientos este mes.':'Nada no planificado este mes 🎉')+'</div>'}</div></section>`}
+function reclassTx(id,c){const t=S.tx.find(x=>x.id===id);if(!t||t.c===c)return;const prev=t.c;t.c=c;if(c!=='x')delete t.k;const sy=scrollY;commit();render();requestAnimationFrame(()=>scrollTo(0,sy));
+  toast(c==='h'?'Marcado como planificado':c==='x'?'Marcado como no planificado':'Marcado como neutro')}
 
 'use strict';
 /* ===== Importar respaldo .mmbackup de tu app de gastos (zip con SQLite) ===== */
